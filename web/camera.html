@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<title>Camera - Saaf Nazar</title></head>
+<body>
+<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a></header>
+<main>
+<section id="source">
+<h2>Choose what this camera sees</h2>
+<p>Fix the phone in place and plug it in. The view must not move afterwards.</p>
+<div class="actions"><button id="use-camera">Use this phone's camera</button><button id="use-file" class="quiet">Use a video file</button></div>
+<input id="file" type="file" accept="video/*" hidden>
+</section>
+<section id="live" hidden>
+<div class="view" id="view"><canvas id="canvas"></canvas></div>
+<p class="state" id="state" aria-live="polite"></p>
+<p id="help"></p>
+<div class="actions"><button id="main"></button><button id="again" class="quiet" hidden>Take a new clear picture</button></div>
+<label id="demo-row" hidden><input type="checkbox" id="demo">Demo speed: check every 2 seconds</label>
+<p class="soft" id="detail"></p>
+</section>
+<p class="error" id="error" role="alert"></p>
+</main>
+<video id="video" playsinline muted hidden></video>
+<script src="config.js"></script><script src="common.js"></script><script src="camera.js"></script>
+</body></html>

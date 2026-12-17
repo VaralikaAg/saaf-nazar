@@ -1,0 +1,76 @@
+:root {
+  --night: #22313f; --dusk: #30424f; --line: #4c606e; --lamp: #ffb52e; --fog: #e3e9ec; --ink: #17222c; --soft: #b4c3cc; --seen: #8fd0b5;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin: 0; background: var(--night); color: var(--fog); font: 400 1.0625rem/1.5 "Anek Devanagari", "Noto Sans Devanagari", system-ui, sans-serif; }
+main, header { width: min(68rem, 100% - 2rem); margin-inline: auto; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 1.1rem 0; }
+.brand { font-weight: 700; font-size: 1.25rem; color: var(--fog); text-decoration: none; }
+h1 { font-size: clamp(2.6rem, 9vw, 5.5rem); line-height: 1; font-weight: 750; letter-spacing: -0.02em; margin: 2rem 0 1rem; max-width: 12ch; }
+h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 650; margin: 2.75rem 0 0.9rem; }
+p { max-width: 62ch; margin: 0 0 1rem; }
+.soft { color: var(--soft); }
+a { color: var(--lamp); }
+[hidden] { display: none !important; }
+
+button, .button { font: inherit; font-weight: 650; min-height: 3rem; padding: 0.75rem 1.25rem 0.5rem; border: 0; border-radius: 0.5rem; background: var(--fog); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+button.quiet, .button.quiet { background: none; color: var(--fog); box-shadow: inset 0 0 0 1.5px var(--line); }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+label { display: block; font-weight: 600; margin-bottom: 0.9rem; }
+input:not([type]), input[type="password"], input[type="file"] { display: block; width: 100%; font: inherit; min-height: 3rem; margin-top: 0.3rem; padding: 0.6rem 0.8rem; border: 1.5px solid var(--line); border-radius: 0.5rem; background: var(--ink); color: var(--fog); }
+input[type="checkbox"] { width: 1.3rem; height: 1.3rem; accent-color: var(--lamp); vertical-align: -0.2rem; margin-right: 0.5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1rem 0; }
+.error { color: var(--lamp); font-weight: 600; min-height: 1.5em; }
+
+/* A job: the one thing to do right now. Its colour is the answer. */
+.job { display: grid; grid-template-columns: 1fr; background: var(--lamp); color: var(--ink); border-radius: 0.5rem; overflow: hidden; margin-bottom: 1rem; }
+.job.fog { background: var(--fog); }
+.job > div { padding: 1.25rem; }
+.job .where { font-weight: 650; font-size: 1.125rem; }
+.job .do { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.08; font-weight: 750; margin: 0.4rem 0; }
+.job .do-en { font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; }
+.job img { width: 100%; height: 100%; max-height: 22rem; object-fit: cover; display: block; }
+.job button { background: var(--ink); color: var(--fog); }
+@media (min-width: 46rem) { .job:has(img) { grid-template-columns: 3fr 2fr; } .job > div { padding: 1.75rem; } }
+
+.all-clear { font-size: clamp(1.6rem, 5vw, 2.4rem); font-weight: 700; line-height: 1.2; color: var(--seen); max-width: none; }
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.rows > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--line); }
+.rows strong { font-weight: 650; min-width: 9rem; }
+.rows .end { margin-left: auto; }
+.ok { color: var(--seen); } .bad { color: var(--lamp); }
+
+/* Wipe the fog off the video. */
+.wipe { position: relative; background: #000; border-radius: 0.5rem; overflow: hidden; --at: 50%; touch-action: pan-y; max-width: 60rem; }
+.wipe video, .wipe svg.pic { display: block; width: 100%; }
+.wipe .top { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+.wipe input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.wipe .cloth { position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: var(--lamp); pointer-events: none; }
+.wipe .cloth svg { position: absolute; top: 50%; left: 50%; width: clamp(2.5rem, 9vw, 4.5rem); transform: translate(-50%, -50%) rotate(-6deg); }
+.wipe input:focus-visible ~ .cloth { outline: 3px solid var(--fog); outline-offset: 2px; }
+.sides { display: flex; justify-content: space-between; font-weight: 600; max-width: 60rem; margin: 0.4rem 0; }
+.player { display: flex; gap: 0.9rem; align-items: center; max-width: 60rem; }
+.player input { flex: 1; accent-color: var(--lamp); }
+
+.view { position: relative; max-width: 60rem; background: #000; border-radius: 0.5rem; overflow: hidden; }
+.view canvas { display: block; width: 100%; max-height: 62vh; object-fit: contain; }
+.view.pick canvas { cursor: crosshair; }
+.state { font-size: clamp(1.8rem, 6vw, 3rem); font-weight: 750; line-height: 1.1; margin: 1rem 0 0.5rem; }
+.two { display: grid; gap: 2rem; } @media (min-width: 46rem) { .two { grid-template-columns: 1fr 1fr; gap: 4rem; } }
+.hash { overflow-wrap: anywhere; font-size: 0.9rem; }
+@media (prefers-reduced-motion: no-preference) { .wipe.hint { animation: hint 1.6s ease-in-out 0.4s 1; } @keyframes hint { 0%, 100% { --at: 50%; } 35% { --at: 78%; } 70% { --at: 30%; } } }
+@property --at { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+
+/* Report */
+.total { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.08; font-weight: 750; margin: 1rem 0 0.75rem; max-width: 18ch; }
+.nights { list-style: none; margin: 0; padding: 0; max-width: 48rem; }
+.nights li { display: grid; grid-template-columns: 6.5rem 1fr 6rem; gap: 0.75rem; align-items: center; min-height: 2.25rem; }
+.nights li > :last-child { text-align: right; }
+.bar { display: block; height: 1rem; background: var(--fog); border-radius: 0 4px 4px 0; }
+.scroll { overflow-x: auto; margin-bottom: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: right; padding: 0.7rem 0 0.7rem 1rem; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { font-weight: 650; } thead th { color: var(--soft); font-weight: 400; }
+th:first-child { text-align: left; padding-left: 0; }

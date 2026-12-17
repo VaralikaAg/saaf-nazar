@@ -1,0 +1,4 @@
+-r backend/requirements.txt
+moto[server]
+pytest
+cfn-lint

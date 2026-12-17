@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<title>Report - Saaf Nazar</title></head>
+<body>
+<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a><span class="soft" id="name"></span></header>
+<main>
+<p class="error" id="error" role="alert"></p>
+<div id="report" hidden>
+<p class="total" id="total"></p>
+<p class="soft">Time when at least one camera was blind because of fog. A night runs from noon to noon.</p>
+<h2>Fog each night</h2>
+<ol class="nights" id="nights"></ol>
+<h2>Blind time for each camera</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Camera</th><th scope="col">Fog</th><th scope="col">Lens blocked</th><th scope="col">Other causes</th><th scope="col">Times blind</th><th scope="col">Answered</th><th scope="col">Usual time to answer</th></tr></thead>
+<tbody id="cameras"></tbody></table></div>
+<p class="soft">Other causes: covered, too dark or no picture.</p>
+<p><a id="back">Back to the duty page</a></p>
+</div>
+</main>
+<script src="config.js"></script><script src="common.js"></script><script src="report.js"></script>
+</body></html>

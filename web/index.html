@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<title>Saaf Nazar</title>
+<meta name="description" content="Tells the person on duty whether to wipe a blind camera or go and stand there, then cleans up the video."></head>
+<body>
+<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a></header>
+<main>
+<h1>Wipe it, or stand there?</h1>
+<p>On a winter night a camera turns white. If the lens is misted, a cloth fixes it. If it is fog, someone has to go and look. Saaf Nazar tells the person on duty which one it is, then cleans up the video of what the camera missed.</p>
+<div class="wipe hint" id="hero"></div>
+<p class="soft sides"><span>Clean view</span><span>Misted view</span></p>
+
+<h2>Add a camera</h2>
+<div class="two">
+<form id="add">
+<label>Site, such as Green Park Society <input id="site" required maxlength="40" autocomplete="off"></label>
+<label>Camera, such as Gate 2 <input id="name" required maxlength="60" autocomplete="off"></label>
+<label>Admin key <input id="admin" type="password" required autocomplete="off"></label>
+<button>Add camera</button>
+<p class="error" id="error" role="alert"></p>
+</form>
+<div id="links" aria-live="polite" hidden>
+<p><strong id="made"></strong></p>
+<p>Open this on the phone that will act as the camera:<br><a id="camera-link"></a></p>
+<p>For the person on duty. Anyone with this link can answer alerts:<br><a id="site-link"></a></p>
+<p>For people who should only look:<br><a id="view-link"></a></p>
+<p class="soft">Save these links now. Treat them like keys.</p>
+</div>
+</div>
+</main>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+"use strict";
+const gate = '<rect width="640" height="300" fill="#31424f"/><path d="M0 120h640v180H0z" fill="#5d6a6f"/><path d="M0 300 250 120h140l250 180z" fill="#48545a"/><path d="M60 60h90v170H60zM490 60h90v170h-90z" fill="#8a5a44"/><path d="M50 48h110v14H50zM480 48h110v14H480z" fill="#c7b299"/><path d="M150 110h340M150 130h340M150 150h340" stroke="#ffb52e" stroke-width="5"/><circle cx="535" cy="34" r="12" fill="#ffe7b3"/><g fill="#a8342c"><circle cx="300" cy="158" r="11" fill="#d7a37c"/><path d="M285 172h30l5 48h-40z"/><path d="M286 220h12v36h-12zM303 220h12v36h-12z" fill="#1c2a44"/></g>';
+$("hero").innerHTML = `<svg class="pic" viewBox="0 0 640 300" role="img" aria-label="Drawing of a society gate seen through a misted camera"><defs><filter id="mist"><feGaussianBlur stdDeviation="9"/></filter></defs><g filter="url(#mist)">${gate}</g><rect width="640" height="300" fill="#e3e9ec" opacity=".74"/></svg><div class="top"><svg class="pic" viewBox="0 0 640 300" aria-hidden="true">${gate}</svg></div>`;
+wiper($("hero"));
+
+$("add").onsubmit = async (e) => {
+  e.preventDefault();
+  $("error").textContent = "";
+  e.submitter.disabled = true;
+  try {
+    const c = await ask("POST", "/cameras", $("admin").value, { site: $("site").value, name: $("name").value });
+    const at = new URL(".", location.href).href, set = (id, url) => Object.assign($(id), { href: url, textContent: url, className: "hash" });
+    set("camera-link", `${at}camera.html#id=${c.id}&key=${c.key}`);
+    set("site-link", `${at}site.html#site=${c.site}&token=${c.site_token}`);
+    set("view-link", `${at}site.html#site=${c.site}&token=${c.view_token}`);
+    $("made").textContent = `${$("name").value} added`;
+    $("links").hidden = false;
+  } catch (err) { $("error").textContent = err.message; }
+  e.submitter.disabled = false;
+};
+</script>
+</body></html>

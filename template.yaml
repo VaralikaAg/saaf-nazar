@@ -1,0 +1,176 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Saaf Nazar - says why a security camera went blind, then cleans up the video
+
+Parameters:
+  Email:
+    Type: String
+    Description: Gets every alert, plus system errors
+  TelegramChatId:
+    Type: String
+    Description: Chat that the person on duty reads
+  SiteUrl:
+    Type: String
+    Default: ""
+    Description: Where the web pages are hosted, without a trailing slash
+
+Globals:
+  Function:
+    Architectures: [arm64]
+    Environment:
+      Variables:
+        TABLE: !Ref Table
+        BUCKET: !Sub "saaf-nazar-${AWS::AccountId}-${AWS::Region}"
+        TOPIC_ARN: !Ref Alerts
+        SITE_URL: !Ref SiteUrl
+        CLEAN_FUNCTION: !Sub "${AWS::StackName}-clean"
+        TELEGRAM_CHAT_ID: !Ref TelegramChatId
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]  # every request carries its own key, and no cookies are used
+        AllowHeaders: [content-type, x-key]
+        AllowMethods: [GET, POST, PUT]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata: &image
+      Dockerfile: Dockerfile
+      DockerContext: ./backend
+      DockerTag: v1
+    Properties:
+      PackageType: Image
+      ImageConfig: {Command: [app.api]}
+      MemorySize: 1024
+      Timeout: 25
+      Events:
+        Any:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/{proxy+}", Method: ANY}
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - S3CrudPolicy: {BucketName: !Ref Bucket}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - LambdaInvokePolicy: {FunctionName: !Ref CleanFunction}
+        - Statement:
+            - &secrets
+              Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/saaf-nazar/*"
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0"
+                - "arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0"
+                - "arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0"
+
+  TickFunction:
+    Type: AWS::Serverless::Function
+    Metadata: *image
+    Properties:
+      PackageType: Image
+      ImageConfig: {Command: [app.tick]}
+      MemorySize: 512
+      Timeout: 50
+      Events:
+        EveryMinute:
+          Type: ScheduleV2
+          Properties: {ScheduleExpression: rate(1 minute)}
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - LambdaInvokePolicy: {FunctionName: !Ref CleanFunction}
+
+  CleanFunction:
+    Type: AWS::Serverless::Function
+    Metadata: *image
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-clean"
+      PackageType: Image
+      ImageConfig: {Command: [app.clean]}
+      MemorySize: 3008
+      Timeout: 900
+      EphemeralStorage: {Size: 2048}
+      EventInvokeConfig: {MaximumRetryAttempts: 0}
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - S3CrudPolicy: {BucketName: !Ref Bucket}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+
+  NotifyFunction:
+    Type: AWS::Serverless::Function
+    Metadata: *image
+    Properties:
+      PackageType: Image
+      ImageConfig: {Command: [app.notify]}
+      MemorySize: 512
+      Timeout: 50
+      Events:
+        Alert:
+          Type: SNS
+          Properties: {Topic: !Ref Alerts}
+      Policies:
+        - S3ReadPolicy: {BucketName: !Ref Bucket}
+        - Statement: [*secrets]
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "saaf-nazar-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - {AllowedOrigins: ["*"], AllowedMethods: [GET, POST], AllowedHeaders: ["*"]}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: week, Status: Enabled, Prefix: incidents/, ExpirationInDays: 7}
+
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{Protocol: email, Endpoint: !Ref Email}]
+
+  Problems:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{Protocol: email, Endpoint: !Ref Email}]
+
+  FunctionErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A Saaf Nazar function failed. Check its log.
+      Namespace: AWS/Lambda  # no dimension, so it covers every function in this account and region
+      MetricName: Errors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Problems]
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"

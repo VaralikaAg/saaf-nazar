@@ -1,0 +1,4 @@
+boto3==1.45.2
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+imageio-ffmpeg==0.8.2

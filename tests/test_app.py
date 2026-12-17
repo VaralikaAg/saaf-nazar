@@ -1,0 +1,285 @@
+import base64
+import json
+import time
+import urllib.request
+
+import cv2
+import numpy as np
+import pytest
+from scene import FAR, H, NEAR, W, degrade, scene
+import local_aws
+
+app = local_aws.start("admin")
+
+
+def call(method, path, key="", body=b"", kind="application/json"):
+    raw = json.dumps(body).encode() if isinstance(body, dict) else body
+    out = app.api({"requestContext": {"http": {"method": method}}, "rawPath": path, "isBase64Encoded": True,
+                   "headers": {"x-key": key, "content-type": kind}, "body": base64.b64encode(raw).decode()}, None)
+    return out["statusCode"], json.loads(out["body"])
+
+
+def jpeg(img):
+    return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
+
+
+def camera(site, name="Gate 2"):
+    code, cam = call("POST", "/cameras", "admin", {"site": site, "name": name})
+    assert code == 200
+    code, _ = call("PUT", f"/cameras/{cam['id']}/reference", cam["key"], {
+        "picture": base64.b64encode(jpeg(scene())).decode(), "boxes": {"near": NEAR, "far": FAR}})
+    assert code == 200
+    return cam
+
+
+def frames(cam, img, n=3):
+    for _ in range(n):
+        code, out = call("POST", f"/cameras/{cam['id']}/frames", cam["key"], jpeg(img), "image/jpeg")
+        assert code == 200, out
+    return out
+
+
+MIST = degrade(scene(), "mist", 0.4)
+
+
+def clip():
+    import tempfile, vision
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
+        w = vision.writer(f.name, (W, H))
+        for i in range(20):
+            w.stdin.write(degrade(scene(100 + 10 * i), "mist", 0.4, i).tobytes())
+        w.stdin.close(), w.wait()
+        return open(f.name, "rb").read()
+
+
+def upload(post, data):
+    edge = b"----x"
+    parts = b"".join(b"--" + edge + f'\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                     for k, v in post["fields"].items())
+    parts += b"--" + edge + b'\r\nContent-Disposition: form-data; name="file"; filename="c"\r\n\r\n' + data + b"\r\n--" + edge + b"--\r\n"
+    urllib.request.urlopen(urllib.request.Request(post["url"], parts, {"content-type": "multipart/form-data; boundary=----x"}))
+
+
+def test_whole_incident():
+    cam, start = camera("society"), len(local_aws.sent)
+    assert frames(cam, scene(), 1)["next"] == 60
+    assert frames(cam, MIST, 2)["incident"] is None  # two bad pictures are not enough
+    out = frames(cam, MIST, 5)
+    incident = out["incident"]
+    assert out["state"] == "lens" and incident
+    assert len(local_aws.sent) == start + 1 and "Wipe the lens" in local_aws.sent[-1]["text"]  # told once, not five times
+
+    code, post = call("POST", f"/incidents/{incident}/clips", cam["key"], {"start": 1_797_500_000_000})
+    assert code == 200
+    upload(post, clip())
+    assert call("POST", f"/incidents/{incident}/clips/done", cam["key"])[0] == 409  # still open
+    assert frames(cam, scene())["incident"] is None
+    assert "Can see again" in local_aws.sent[-1]["text"]
+    assert call("POST", f"/incidents/{incident}/clips/done", cam["key"])[0] == 200
+    for _ in range(100):
+        site = call("GET", "/sites/society", cam["view_token"])[1]
+        if site["incidents"][0]["video"] == "ready":
+            break
+        time.sleep(0.2)
+    done = site["incidents"][0]
+    assert done["video"] == "ready" and done["recovered"] > 90 and len(done["sha256"]) == 1
+    assert urllib.request.urlopen(done["clean_url"]).read()[4:8] == b"ftyp"
+    assert call("POST", f"/incidents/{incident}/clips", cam["key"], {"start": 1})[0] == 409
+
+
+def test_unreadable_clip_is_reported_and_kept():
+    cam = camera("broken")
+    incident = frames(cam, MIST)["incident"]
+    upload(call("POST", f"/incidents/{incident}/clips", cam["key"], {"start": 5})[1], b"not a video")
+    frames(cam, scene())
+    with pytest.raises(ValueError):
+        app.clean({"incident": incident}, None)
+    seen = call("GET", "/sites/broken", cam["view_token"])[1]["incidents"][0]
+    assert seen["video"] == "failed" and len(seen["clips"]) == 1
+    assert "could not be enhanced" in local_aws.sent[-1]["text"]
+
+
+def incident_of(cam):
+    return app.get(app.incident_key(app.get(app.camera_key(cam["id"]))["incident"]))
+
+
+def test_even_mist_on_two_cameras_says_wipe_once():
+    a, b = camera("two", "A"), camera("two", "B")
+    assert frames(a, MIST)["state"] == "lens"
+    assert local_aws.sent[-1]["text"].endswith("Wipe the lens.")
+    assert frames(b, MIST)["state"] == "lens"
+    assert "Wipe once. If it stays white, go and stand there." in local_aws.sent[-1]["text"]
+    start = len(local_aws.sent)
+    frames(a, MIST, 2)
+    assert len(local_aws.sent) == start  # the other camera must be losing its view for three pictures too
+    frames(a, MIST, 5)
+    assert len(local_aws.sent) == start + 1 and "Wipe once" in local_aws.sent[-1]["text"]  # the first answer is corrected, once
+    assert incident_of(a)["cause"] == "lens" and incident_of(a)["action"] == "wipe_first"
+    assert len(call("GET", "/sites/two", a["view_token"])[1]["incidents"]) == 2
+
+
+def test_fog_stays_fog_and_a_cobweb_is_not_corrected(monkeypatch):
+    a, b = camera("web", "A"), camera("web", "B")
+    monkeypatch.setattr(app, "second_opinion", lambda *_: "cobweb")
+    frames(a, MIST)
+    assert "Remove the cobweb" in local_aws.sent[-1]["text"]
+    assert frames(b, degrade(scene(), "fog", 70))["state"] == "fog"
+    start = len(local_aws.sent)
+    frames(a, MIST, 5)
+    assert len(local_aws.sent) == start
+
+
+def fail_once(monkeypatch):
+    def publish(*_):
+        monkeypatch.setattr(app, "publish", real)
+        raise RuntimeError("SNS is down")
+    real = app.publish
+    monkeypatch.setattr(app, "publish", publish)
+
+
+def tick_after(monkeypatch, seconds):
+    """Runs the minute check that much later. Returns the messages it sent."""
+    start, real = len(local_aws.sent), time.time
+    monkeypatch.setattr(app, "now", lambda: int((real() + seconds) * 1000))
+    app.tick(None, None)
+    monkeypatch.setattr(app, "now", lambda: int(real() * 1000))
+    return local_aws.sent[start:]
+
+
+def test_failed_messages_are_sent_by_the_minute_check(monkeypatch):
+    cam, fog = camera("lost"), degrade(scene(), "fog", 70)
+    mine = lambda seconds: [m["text"] for m in tick_after(monkeypatch, seconds) if cam["id"] in m["incident"]]
+    for img, words in ((MIST, "Wipe the lens"), (fog, "It is fog"), (scene(), "Can see again")):
+        frames(cam, img, 2)
+        fail_once(monkeypatch)
+        with pytest.raises(RuntimeError):
+            frames(cam, img, 1)
+        assert mine(20) == []  # the request that failed could still be running
+        fail_once(monkeypatch)
+        assert mine(60) == []  # fails again, so it must stay waiting
+        got = mine(115)
+        assert len(got) == 1 and words in got[0]
+        assert mine(170) == []
+        if img is MIST:
+            incident = incident_of(cam)["id"]
+            assert call("POST", f"/incidents/{incident}/ack", cam["site_token"])[0] == 200
+        elif img is fog:
+            item = incident_of(cam)
+            assert item["acked"] is None and [p[0] for p in item["past"]] == ["lens"]  # a new cause needs a new answer
+
+
+def test_failed_picture_still_sends_the_alert(monkeypatch):
+    cam, real = camera("nophoto"), app.put_file
+    def put_file(key, *rest):
+        if key.startswith("incidents/"):
+            raise RuntimeError("S3 is down")
+        real(key, *rest)
+    monkeypatch.setattr(app, "put_file", put_file)
+    with pytest.raises(RuntimeError):
+        frames(cam, MIST)
+    assert [m["photo"] for m in tick_after(monkeypatch, 60) if cam["id"] in m["incident"]] == [None]
+
+
+def test_failed_repeat_is_sent_later_and_two_checks_send_one(monkeypatch):
+    cam = camera("again")
+    frames(cam, MIST)
+    key = app.incident_key(incident_of(cam)["id"])
+    later = app.now() + 6 * 60_000
+    fail_once(monkeypatch)
+    with pytest.raises(RuntimeError):
+        app.check(app.get(key), later)
+    waiting, start = app.get(key), len(local_aws.sent)
+    app.check(waiting, later + 60_000)
+    app.check(waiting, later + 60_000)  # a second check that read the same record
+    assert [m["text"][:13] for m in local_aws.sent[start:]] == ["Still waiting"]
+
+
+def test_silent_camera_and_repeat_alert():
+    cam = camera("quiet")
+    frames(cam, scene(), 1)
+    real = app.now
+    try:
+        app.now = lambda: real() + 4 * 60_000
+        app.tick(None, None)
+        assert "No picture is arriving" in local_aws.sent[-1]["text"]
+        app.now = lambda: real() + 10 * 60_000
+        app.tick(None, None)
+        n = [m for m in local_aws.sent if m["text"].startswith("Still waiting") and cam["id"] in m["incident"]]
+        app.tick(None, None)
+        assert len(n) == 1 == len([m for m in local_aws.sent if m["text"].startswith("Still waiting") and cam["id"] in m["incident"]])
+    finally:
+        app.now = real
+    assert frames(cam, scene())["state"] == "clear"
+
+
+def test_report():
+    a, b = camera("rep", "A"), camera("rep", "B")
+    for c in (a, b):
+        frames(c, scene(), 1)
+    noon = 1_797_489_000_000  # 17 Dec 2026, 12:00 in India
+    minute = 60_000
+    def add(cam, opened, closed, cause, **more):
+        i = f"{opened}-{cam['id']}"
+        app.table.put_item(Item=app.incident_key(i) | {"id": i, "camera": cam["id"], "opened": opened, "closed": closed, "cause": cause} | more)
+    # A: called mist for 5 minutes, then fog for 20, straddling noon; B: fog at the same time, so it counts once for the site
+    add(a, noon - 15 * minute, noon + 10 * minute, "fog", past=[["lens", noon - 10 * minute]], response=4 * minute)
+    add(b, noon - 10 * minute, noon + 5 * minute, "fog")
+    add(b, noon - 9 * app.DAY, noon - 9 * app.DAY + minute, "fog")  # too old
+    real = app.now
+    try:
+        app.now = lambda: noon + 60 * minute
+        code, out = call("GET", "/sites/rep/report", a["view_token"])
+    finally:
+        app.now = real
+    assert code == 200 and len(out["nights"]) == 7
+    assert [n["fog"] / minute for n in out["nights"]][-2:] == [10, 10] and out["nights"][-1]["start"] == noon
+    first, second = out["cameras"]
+    assert (first["name"], first["lens"] / minute, first["fog"] / minute, first["times"], first["response"] / minute) == ("A", 5, 20, 1, 4)
+    assert (second["fog"] / minute, second["times"], second["answered"], second["response"]) == (15, 1, 0, None)
+    assert call("GET", "/sites/rep/report", a["key"])[0] == 403
+
+
+def test_keys_are_checked():
+    a, b = camera("one"), camera("other")
+    assert call("POST", "/cameras", "wrong", {"site": "x", "name": "y"})[0] == 403
+    assert call("POST", f"/cameras/{a['id']}/frames", b["key"], jpeg(scene()), "image/jpeg")[0] == 403
+    assert call("GET", "/sites/one", b["site_token"])[0] == 403
+    incident = frames(a, MIST)["incident"]
+    assert call("POST", f"/incidents/{incident}/ack", a["view_token"])[0] == 403
+    assert call("POST", f"/incidents/{incident}/ack", a["site_token"])[0] == 200
+    assert call("POST", f"/incidents/{incident}/clips", b["key"], {"start": 5})[0] == 403
+
+
+def test_bad_input():
+    cam = camera("bad")
+    assert call("POST", f"/cameras/{cam['id']}/frames", cam["key"], b"GIF89a", "image/jpeg")[0] == 400
+    plain = base64.b64encode(jpeg(np.full((H, W, 3), 120, np.uint8))).decode()
+    code, out = call("PUT", f"/cameras/{cam['id']}/reference", cam["key"], {"picture": plain, "boxes": {"near": NEAR, "far": FAR}})
+    assert code == 400 and "too plain" in out["error"]
+    assert call("POST", "/cameras", "admin", b"[1]")[0] == 400
+    assert call("POST", "/cameras", "admin", b"[" * 200_000)[0] == 400
+    huge = jpeg(np.zeros((6000, 6000, 3), np.uint8))
+    assert call("POST", f"/cameras/{cam['id']}/frames", cam["key"], huge, "image/jpeg")[0] == 400
+
+
+def test_actions():
+    assert app.pick_action("lens", None) == "lens"
+    assert app.pick_action("lens", "droplets") == "lens"
+    assert app.pick_action("lens", "cobweb") == "cobweb"
+    assert app.pick_action("lens", "object_in_front") == "unclear"
+    assert app.pick_action("fog", "dirt") == "fog"
+    for opinion in (None, "condensation", "fog", "unsure"):
+        assert app.pick_action("wipe_first", opinion) == "wipe_first"
+    assert app.pick_action("wipe_first", "cobweb") == "cobweb"
+    assert app.pick_action("wipe_first", "covered") == "covered"
+
+
+def test_telegram_falls_back_to_text(monkeypatch):
+    tried = []
+    monkeypatch.setattr(app, "telegram", lambda method, data: tried.append((method, data)) or method == "sendMessage")
+    data = {"incident": "1-society-ab12", "photo": "incidents/x.jpg", "text": "Wipe the lens."}
+    app.notify({"Records": [{"Sns": {"Message": json.dumps(data)}}]}, None)
+    assert [m for m, _ in tried] == ["sendPhoto", "sendMessage"] and tried[1][1]["text"] == "Wipe the lens."
+    monkeypatch.setattr(app, "telegram", lambda *a: False)
+    with pytest.raises(RuntimeError):  # so that SNS tries again
+        app.notify({"Records": [{"Sns": {"Message": json.dumps(data)}}]}, None)
