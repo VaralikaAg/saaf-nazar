@@ -59,7 +59,7 @@ docker build --platform linux/arm64 --provenance=false -t saaf-nazar:test backen
 .venv/bin/python tests/docker_check.py
 ```
 
-Open http://localhost:8000, add a camera with the admin key `local`, then open the camera link. Use "Use a video file" to play a clip as the camera, and tick "Demo speed". A phone's camera needs HTTPS, so for a real phone use the deployed version.
+Open http://localhost:8000 and create a society with the admin key `local`. On its dashboard, add a camera and open its camera link. Use "Use a video file" to play a clip as the camera, and tick "Demo speed". A phone's camera needs HTTPS, so for a real phone use the deployed version.
 
 ## Deploy to AWS
 
@@ -81,7 +81,7 @@ Needs the AWS CLI, the AWS SAM CLI and Docker running. Use Mumbai (`ap-south-1`)
    Answer: region `ap-south-1`, your email, the Telegram chat ID, leave SiteUrl empty for now. Answer `y` when it says `ApiFunction has no authentication`: our code checks a key on every request. Confirm both emails SNS sends you (alerts and system errors). Note the `ApiUrl` output.
 5. **Pages:** in Amplify Hosting, connect the GitHub repo (it reads [amplify.yml](amplify.yml) by itself), and add the environment variable `API_URL` with the `ApiUrl` value.
 6. Run `sam deploy --guided` again with `SiteUrl` set to the Amplify address, so Telegram messages get an "Open" button.
-7. Read the admin key back when you need it: `aws ssm get-parameter --region ap-south-1 --name /saaf-nazar/admin-key --with-decryption --query Parameter.Value --output text`
+7. Create each society on the home page with the admin key. Each society then logs in with its own name and password, and adds and removes its own cameras. Read the admin key back when you need it: `aws ssm get-parameter --region ap-south-1 --name /saaf-nazar/admin-key --with-decryption --query Parameter.Value --output text`
 
 ## Limits, honestly
 

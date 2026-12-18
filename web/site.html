@@ -1,23 +1,52 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
-<title>On duty - Saaf Nazar</title></head>
+<title>Dashboard - Saaf Nazar</title></head>
 <body>
-<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a><span class="soft" id="name"></span></header>
+<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a>
+<nav class="nav"><span id="name"></span><a id="report">Report</a><button id="logout" class="link" hidden>Log out</button></nav></header>
 <main>
 <div id="jobs" aria-live="polite"></div>
 <p class="error" id="error" role="alert"></p>
-<section id="watch" hidden>
-<h2 id="watch-title"></h2>
-<div id="stage"></div>
-<p id="watch-note"></p>
-<details><summary>Original files and their fingerprints</summary><ul class="rows" id="files"></ul></details>
-</section>
-<h2>Times a camera could not see</h2>
+
+<div class="heading"><h2>Cameras</h2><button id="live-all" class="quiet" hidden>Watch all live</button></div>
+<ul class="cards" id="cameras"></ul>
+<form id="add-camera" class="inline" hidden>
+<label>Add a camera <input id="camera-name" required maxlength="60" placeholder="Gate 2" autocomplete="off"></label>
+<button>Add</button>
+</form>
+
+<div class="heading"><h2>Videos</h2><label class="show">Show <select id="only"></select></label></div>
+<p class="soft">After a camera can see again, its clean video appears here. Tap one to watch it next to the original.</p>
+<ul class="cards" id="videos"></ul>
+
+<details id="share" hidden><summary>Links to share</summary>
+<p>For the guard on duty. Anyone with it can answer alerts, but cannot add or remove cameras:</p>
+<p class="copy-row"><input id="duty-link" readonly aria-label="Guard link"><button class="quiet" data-copy="duty-link">Copy</button></p>
+<p>For people who should only look:</p>
+<p class="copy-row"><input id="view-link" readonly aria-label="View-only link"><button class="quiet" data-copy="view-link">Copy</button></p>
+</details>
+
+<h2>All times a camera could not see</h2>
 <ul class="rows" id="incidents"></ul>
-<p><a id="report">Report: fog and blind time in the last 7 nights</a></p>
-<h2>All cameras</h2>
-<ul class="rows" id="cameras"></ul>
 </main>
+
+<dialog id="player" aria-labelledby="player-title">
+<div class="dialog-head"><h2 id="player-title"></h2><button class="quiet" data-close>Close</button></div>
+<div class="modes" role="group" aria-label="How to show the video">
+<button data-mode="side">Side by side</button><button data-mode="wipe">Wipe</button><button data-mode="clean">Clean</button><button data-mode="original">Original</button>
+</div>
+<div id="stage"></div>
+<p id="watch-note" class="soft"></p>
+<div class="actions" id="downloads"></div>
+<details><summary>Original files and their fingerprints</summary><ul class="rows" id="files"></ul></details>
+</dialog>
+
+<dialog id="live" aria-labelledby="live-title">
+<div class="dialog-head"><h2 id="live-title"></h2><button class="quiet" data-close>Close</button></div>
+<div id="live-grid" class="live-grid"></div>
+<p id="live-note" class="soft" aria-live="polite"></p>
+</dialog>
+
 <script src="config.js"></script><script src="common.js"></script><script src="site.js"></script>
 </body></html>

@@ -35,6 +35,7 @@ sns = boto3.client("sns", region_name=REGION)
 CONFIRM = 3  # frames in a row before a state counts
 OFFLINE_MS = 3 * 60_000
 REPEAT_MS = 5 * 60_000
+LIVE_MS, LIVE_EVERY = 30_000, 2  # a live view keeps the camera sending every 2 s while it is open
 PENDING_MS = 50_000  # longer than api (25 s) or tick (50 s) may run, so nobody else is still sending it
 KEEP_S = 7 * 86400
 MAX_FRAME, MAX_CLIP = 1_000_000, 10_000_000
@@ -227,10 +228,55 @@ def tell(incident_id, stamp):
 
 # --- api -----------------------------------------------------------------------------------------
 
-def create_camera(req):
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:40]
+
+
+def site_key(site):
+    return {"pk": f"SITE#{site}", "sk": "SITE"}
+
+
+def hashed(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200_000).hex()
+
+
+def signed_in(site, name):
+    """What a society's owner gets after creating it or logging in."""
+    return {"site": site, "name": name, "token": token("owner", site)}
+
+
+def create_site(req):
     if not allowed(req["key"], secret("admin-key")):
         raise Refused(403, "Wrong admin key.")
-    site = re.sub(r"[^a-z0-9]+", "-", str(req["json"].get("site", "")).lower()).strip("-")[:40]
+    name = str(req["json"].get("name", "")).strip()[:60]
+    password, site = str(req["json"].get("password", "")), slug(name)
+    if not site:
+        raise Refused(400, "Give the society a name.")
+    if len(password) < 8:
+        raise Refused(400, "Choose a password of at least 8 characters.")
+    salt = os.urandom(16).hex()
+    try:  # cameras made before societies had passwords join the society with the same name
+        table.put_item(Item=site_key(site) | {"name": name, "salt": salt, "hash": hashed(password, salt)},
+                       ConditionExpression="attribute_not_exists(pk)")
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise Refused(409, "A society with this name already exists. Log in instead.")
+        raise
+    return signed_in(site, name)
+
+
+def log_in(req):
+    site, password = slug(req["json"].get("site", "")), str(req["json"].get("password", ""))
+    item = table.get_item(Key=site_key(site)).get("Item") if site else None
+    if not item or not hmac.compare_digest(hashed(password, item["salt"]), item["hash"]):
+        raise Refused(403, "Wrong society name or password.")
+    return signed_in(site, item["name"])
+
+
+def create_camera(req):
+    site = slug(req["json"].get("site", ""))
+    if not allowed(req["key"], secret("admin-key"), token("owner", site)):
+        raise Refused(403, "Log in to add a camera.")
     name = str(req["json"].get("name", "")).strip()[:60]
     if not site or not name:
         raise Refused(400, "Give a site name and a camera name.")
@@ -238,6 +284,16 @@ def create_camera(req):
     table.put_item(Item=camera_key(cam_id) | {"id": cam_id, "name": name, "state": "new", "rev": 0})
     return {"id": cam_id, "key": token("camera", cam_id), "site": site,
             "site_token": token("site", site), "view_token": token("view", site)}
+
+
+def delete_camera(req, cam_id):
+    if not allowed(req["key"], token("owner", site_of(cam_id))):
+        raise Refused(403, "Only the society's login can remove a camera.")
+    cam = get(camera_key(cam_id))
+    if cam.get("incident"):  # nothing more will arrive for it, so no alerts, recovery message or video
+        change(incident_key(cam["incident"]), {"closed": now(), "video": "none", "pending": None})
+    table.delete_item(Key=camera_key(cam_id))  # frames still on their way are refused: their writes need the old rev
+    return {}
 
 
 def own_camera(req, cam_id):
@@ -292,12 +348,13 @@ def receive_frame(req, cam_id):
     updates = {"candidate": state, "count": count, "shared": shared, "seen": t, "losing": state in ("lens", "fog"),
                "scores": {"near": Decimal(str(near)), "far": Decimal(str(far))}}
     confirmed = state != cam["state"] and count >= CONFIRM
+    live = int(cam.get("live_until", 0)) > t
     if confirmed:
         updates["both"] = shared > 0
     elif state == cam["state"] and shared >= CONFIRM and not cam.get("both"):  # told to wipe before the other camera faded
         updates["both"] = True
         confirmed = get(incident_key(cam["incident"]))["action"] not in ("cobweb", "covered")
-    if confirmed or t - int(cam.get("latest_at", 0)) > 600_000:  # not every frame: each save costs money
+    if confirmed or live or t - int(cam.get("latest_at", 0)) > 600_000:  # not every frame unless watched: each save costs money
         updates |= {"latest": f"latest/{cam_id}.jpg", "latest_at": t}
         put_file(updates["latest"], req["body"])
     if confirmed:
@@ -308,7 +365,17 @@ def receive_frame(req, cam_id):
         raise Refused(409, "Another picture from this camera arrived at the same moment.")
     cam = get(camera_key(cam_id))
     return {"view": state, "state": cam["state"], "near": near, "far": far, "incident": cam.get("incident"),
-            "next": 60 if state == cam["state"] == "clear" else 10}
+            "next": LIVE_EVERY if live else 60 if state == cam["state"] == "clear" else 10}
+
+
+def live_view(req, cam_id):
+    """Someone is watching: the camera sends a picture every few seconds for the next half minute."""
+    can_act(req, site_of(cam_id))
+    if not change(camera_key(cam_id), {"live_until": now() + LIVE_MS}, "attribute_exists(pk)"):
+        raise Refused(404, "Not found.")
+    cam = get(camera_key(cam_id))
+    return {"picture": link(cam["latest"]) if cam.get("latest") else None, "seen": cam.get("seen"),
+            "state": cam["state"], "next": LIVE_EVERY}
 
 
 def own_incident(req, incident_id):
@@ -335,17 +402,18 @@ def clips_done(req, incident_id):
 
 
 def can_act(req, site):
-    """True for the duty link, False for the view-only link, refused for anything else."""
-    act = allowed(req["key"], token("site", site))
+    """True for the society login and the duty link, False for the view-only link, refused for anything else."""
+    act = allowed(req["key"], token("site", site), token("owner", site))
     if not act and not allowed(req["key"], token("view", site)):
         raise Refused(403, "This link is not valid for the site.")
     return act
 
 
 def show_site(req, site):
-    act = can_act(req, site)
+    act, owner = can_act(req, site), allowed(req["key"], token("owner", site))
     cams = [{k: c.get(k) for k in ("id", "name", "state", "state_at", "seen", "incident", "scores")}
-            | {"picture": link(c["latest"]) if c.get("latest") else None} for c in children(site, "CAM#")]
+            | {"picture": link(c["latest"]) if c.get("latest") else None}
+            | ({"key": token("camera", c["id"])} if owner else {}) for c in children(site, "CAM#")]
     incidents = []
     for i in children(site, "INC#", ScanIndexForward=False, Limit=50):
         out = {k: i.get(k) for k in ("id", "camera", "name", "cause", "action", "opinion", "opened", "closed", "acked",
@@ -357,11 +425,16 @@ def show_site(req, site):
             out["clean_url"] = link(f"{base}/clean.mp4") if i["video"] == "ready" else None
             out["clips"] = [link(k) for k in sorted(i.get("sha256") or {})]
         incidents.append(out)
-    return {"site": site, "can_act": act, "cameras": cams, "incidents": incidents}
+    out = {"site": site, "can_act": act, "owner": owner, "cameras": cams, "incidents": incidents}
+    if owner:  # links the owner hands out: one to answer alerts, one to look only
+        out |= {"name": (table.get_item(Key=site_key(site)).get("Item") or {}).get("name", site),
+                "duty_token": token("site", site), "view_token": token("view", site)}
+    return out
 
 
 def acknowledge(req, incident_id):
-    if not allowed(req["key"], token("site", site_of(incident_id.split("-", 1)[1]))):
+    site = site_of(incident_id.split("-", 1)[1])
+    if not allowed(req["key"], token("site", site), token("owner", site)):
         raise Refused(403, "This link can only view.")
     item, t = get(incident_key(incident_id)), now()
     change(incident_key(incident_id), {"acked": t, "response": item.get("response", t - item["opened"])})
@@ -391,7 +464,9 @@ def report(req, site):
     cams = {c["id"]: {"name": c["name"], "fog": 0, "lens": 0, "other": 0, "times": 0, "responses": []}
             for c in children(site, "CAM#") if c["state"] != "new"}
     for i in children(site, "INC#"):
-        cam, start, seen = cams[i["camera"]], int(i["opened"]), False
+        cam, start, seen = cams.get(i["camera"]), int(i["opened"]), False
+        if not cam:  # the camera was removed
+            continue
         for cause, until in [*i.get("past", []), (i["cause"], i.get("closed") or t)]:
             for n in nights:
                 a, b = max(start, n * DAY - NIGHT_SHIFT), min(int(until), (n + 1) * DAY - NIGHT_SHIFT)
@@ -414,7 +489,11 @@ def report(req, site):
 
 ID = r"([a-z0-9-]{1,80})"
 ROUTES = [
+    ("POST", "/sites", create_site),
+    ("POST", "/login", log_in),
     ("POST", "/cameras", create_camera),
+    ("DELETE", f"/cameras/{ID}", delete_camera),
+    ("POST", f"/cameras/{ID}/live", live_view),
     ("PUT", f"/cameras/{ID}/reference", set_reference),
     ("POST", f"/cameras/{ID}/frames", receive_frame),
     ("GET", f"/sites/{ID}", show_site),

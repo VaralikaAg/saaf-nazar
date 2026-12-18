@@ -16,6 +16,12 @@ async function ask(method, path, key, body) {
   return data;
 }
 
+// The society's login, kept on this device. Pass a value to save it, null to log out.
+function session(value) {
+  if (value !== undefined) value ? localStorage.setItem("saaf-login", JSON.stringify(value)) : localStorage.removeItem("saaf-login");
+  try { return JSON.parse(localStorage.getItem("saaf-login")); } catch { return null; }
+}
+
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...kids.filter((k) => k != null));

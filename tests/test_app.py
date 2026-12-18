@@ -284,3 +284,51 @@ def test_telegram_falls_back_to_text(monkeypatch):
     monkeypatch.setattr(app, "telegram", lambda *a: False)
     with pytest.raises(RuntimeError):  # so that SNS tries again
         app.notify({"Records": [{"Sns": {"Message": json.dumps(data)}}]}, None)
+
+
+def test_society_login_and_dashboard():
+    code, me = call("POST", "/sites", "admin", {"name": "Rose Court", "password": "fog-season-1"})
+    assert code == 200 and me["site"] == "rose-court"
+    assert call("POST", "/sites", "admin", {"name": "Rose Court", "password": "another-one"})[0] == 409
+    assert call("POST", "/sites", "wrong", {"name": "Lily", "password": "fog-season-1"})[0] == 403
+    assert call("POST", "/sites", "admin", {"name": "Lily", "password": "short"})[0] == 400
+    assert call("POST", "/login", body={"site": "Rose Court", "password": "nope-nope"})[0] == 403
+    assert call("POST", "/login", body={"site": "Nowhere", "password": "fog-season-1"})[0] == 403
+    code, again = call("POST", "/login", body={"site": "rose court", "password": "fog-season-1"})
+    assert code == 200 and again["token"] == me["token"] and again["name"] == "Rose Court"
+    code, cam = call("POST", "/cameras", me["token"], {"site": "rose-court", "name": "Back gate"})
+    assert code == 200
+    assert call("POST", "/cameras", me["token"], {"site": "other", "name": "x"})[0] == 403  # only its own society
+    code, page = call("GET", "/sites/rose-court", me["token"])
+    assert page["owner"] and page["can_act"] and page["name"] == "Rose Court" and page["cameras"][0]["key"] == cam["key"]
+    code, duty = call("GET", "/sites/rose-court", page["duty_token"])
+    assert not duty["owner"] and "key" not in duty["cameras"][0] and "duty_token" not in duty
+
+
+def test_removed_camera_stops_everything():
+    code, me = call("POST", "/sites", "admin", {"name": "Tulip", "password": "fog-season-1"})
+    cam = camera("tulip")
+    frames(cam, MIST)
+    open_id = call("GET", "/sites/tulip", me["token"])[1]["cameras"][0]["incident"]
+    assert call("DELETE", f"/cameras/{cam['id']}", cam["site_token"])[0] == 403  # the duty link cannot remove it
+    assert call("DELETE", f"/cameras/{cam['id']}", me["token"])[0] == 200
+    item = app.get(app.incident_key(open_id))
+    assert item["closed"] and item["video"] == "none" and not item.get("pending")
+    assert call("POST", f"/cameras/{cam['id']}/frames", cam["key"], jpeg(scene()), "image/jpeg")[0] == 404
+    assert call("GET", "/sites/tulip", me["token"])[1]["cameras"] == []
+    assert call("GET", "/sites/tulip/report", me["token"])[0] == 200
+    sent = len(local_aws.sent)
+    app.tick(None, None)
+    assert len(local_aws.sent) == sent
+
+
+def test_live_view():
+    cam = camera("live")
+    assert frames(cam, scene(), 1)["next"] == 60
+    assert call("POST", f"/cameras/{cam['id']}/live", "wrong")[0] == 403
+    code, out = call("POST", f"/cameras/{cam['id']}/live", cam["view_token"])
+    assert code == 200 and out["next"] == 2
+    seen = frames(cam, scene(), 1)
+    assert seen["next"] == 2
+    assert call("POST", f"/cameras/{cam['id']}/live", cam["view_token"])[1]["picture"]
+    assert call("POST", "/cameras/live-nothere/live", app.token("view", "live"))[0] == 404

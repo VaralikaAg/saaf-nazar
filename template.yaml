@@ -33,7 +33,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins: ["*"]  # every request carries its own key, and no cookies are used
         AllowHeaders: [content-type, x-key]
-        AllowMethods: [GET, POST, PUT]
+        AllowMethods: [GET, POST, PUT, DELETE]
       DefaultRouteSettings:
         ThrottlingBurstLimit: 50
         ThrottlingRateLimit: 25

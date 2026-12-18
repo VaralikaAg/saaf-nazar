@@ -24,7 +24,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(out["body"].encode())
 
-    do_POST = do_PUT = api
+    do_POST = do_PUT = do_DELETE = api
 
     def do_GET(self):
         self.api() if self.path.startswith("/sites/") else super().do_GET()
