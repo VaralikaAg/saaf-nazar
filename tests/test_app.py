@@ -375,4 +375,19 @@ def test_open_sign_up_and_camera_cap():
     assert code == 200 and out["site"] == "open-door"
     for n in range(app.MAX_CAMERAS):
         assert call("POST", "/cameras", out["token"], {"site": "open-door", "name": f"Gate {n}"})[0] == 200
+        if n == 0:
+            assert call("POST", "/cameras", out["token"], {"site": "open-door", "name": " gate 0"})[0] == 409  # already used
     assert call("POST", "/cameras", out["token"], {"site": "open-door", "name": "One more"})[0] == 409
+
+
+def test_society_named_in_hindi():
+    ids = []
+    for name in ("टावर 1", "सेक्टर 1"):
+        code, out = call("POST", "/sites", "", {"name": name, "password": "hindi-name-1"})
+        assert code == 200 and out["name"] == name
+        assert call("POST", "/login", "", {"site": f" {name} ", "password": "hindi-name-1"})[1]["site"] == out["site"]
+        assert call("POST", "/cameras", out["token"], {"site": out["site"], "name": "गेट"})[0] == 200
+        ids.append(out["site"])
+    assert ids[0] != ids[1]
+    assert call("POST", "/sites", "", {"name": "!!!", "password": "hindi-name-1"})[0] == 400
+    assert app.slug("Green Park Society") == "green-park-society"  # names already in use keep their id

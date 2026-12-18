@@ -334,7 +334,7 @@ function tab(name) {
 document.querySelectorAll("[data-tab]").forEach((t) => { t.onclick = () => tab(t.dataset.tab); });
 $("add-camera").onsubmit = async (e) => {
   e.preventDefault();
-  const button = e.submitter, name = $("camera-name").value; button.disabled = true;
+  const button = e.submitter, name = $("camera-name").value; button.disabled = true; $("added").textContent = "";
   try {
     const made = await ask("POST", "/cameras", TOKEN, { site: SITE, name });
     $("camera-name").value = ""; await load();

@@ -7,6 +7,7 @@ import os
 import re
 import tempfile
 import time
+import unicodedata
 import urllib.request
 from decimal import Decimal
 from functools import lru_cache
@@ -231,7 +232,10 @@ def tell(incident_id, stamp):
 # --- api -----------------------------------------------------------------------------------------
 
 def slug(name):
-    return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:40]
+    name = " ".join(unicodedata.normalize("NFC", str(name)).lower().split())
+    if any(c.isalpha() and not c.isascii() for c in name):  # "टावर 1" and "सेक्टर 1" must not both become "1"
+        return "s-" + hashlib.sha256(name.encode()).hexdigest()[:12]
+    return re.sub(r"[^a-z0-9]+", "-", name).strip("-")[:40]
 
 
 def site_key(site):
@@ -289,8 +293,11 @@ def create_camera(req):
     name = str(req["json"].get("name", "")).strip()[:60]
     if not site or not name:
         raise Refused(400, "Give a site name and a camera name.")
-    if len(children(site, "CAM#")) >= MAX_CAMERAS:
+    cams = children(site, "CAM#")
+    if len(cams) >= MAX_CAMERAS:
         raise Refused(409, f"A society can have up to {MAX_CAMERAS} cameras. Remove one first.")
+    if any(c["name"].lower() == name.lower() for c in cams):  # the guard is sent by name
+        raise Refused(409, f"There is already a camera called {name}. Give this one another name.")
     cam_id = f"{site}-{os.urandom(4).hex()}"
     table.put_item(Item=camera_key(cam_id) | {"id": cam_id, "name": name, "state": "new", "rev": 0})
     return {"id": cam_id, "key": token("camera", cam_id), "site": site,
