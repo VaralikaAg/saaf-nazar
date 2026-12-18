@@ -59,7 +59,7 @@ docker build --platform linux/arm64 --provenance=false -t saaf-nazar:test backen
 .venv/bin/python tests/docker_check.py
 ```
 
-**Demo for judges:** the home page's "See the demo" button opens a view-only society with three cameras playing real recordings (credits in `web/demo-credits.txt`). `tools/demo.py` makes it through the real API: it adds lens mist to one camera and fog to another, so the clean video can be checked against the clear picture. Footage is deleted after 7 days like all footage, so run it again before judging: `eval "$(aws configure export-credentials --format env)"; .venv/bin/python tools/demo.py run parking.mov night.mov <ApiUrl>`.
+**Demo for judges:** the home page's "See the demo" button opens a view-only society with three cameras playing real recordings (credits in `web/demo-credits.txt`). `tools/demo.py` makes it through the real API: it adds lens mist to one camera and fog to another, so the clean video can be checked against the clear picture. Footage is deleted after 30 days like all footage, so run it again before judging: `eval "$(aws configure export-credentials --format env)"; .venv/bin/python tools/demo.py run parking.mov night.mov <ApiUrl>`.
 
 Open http://localhost:8000 and create a society. On its dashboard, add a camera and open its camera link. Use "Use a video file" to play a clip as the camera, and tick "Demo speed". A phone's camera needs HTTPS, so for a real phone use the deployed version.
 

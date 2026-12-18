@@ -198,7 +198,7 @@ def play(api, cam, frames, tmp, began):
 
 
 def previews(cams, aws):
-    """A 10 s clip of each camera's clear view for its card. Outside incidents/, so it is not deleted after 7 days."""
+    """A 10 s clip of each camera's clear view for its card. Outside incidents/, so it is not deleted after 30 days."""
     s3, table, bucket = aws
     with tempfile.TemporaryDirectory() as tmp:
         for cam_id, frames in cams:

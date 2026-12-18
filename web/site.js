@@ -218,7 +218,7 @@ function render() {
   $("only").replaceChildren(el("option", { value: "", textContent: "All cameras" }),
     ...[...new Map(data.incidents.map((i) => [i.camera, i.name]).concat(data.cameras.map((c) => [c.id, c.name])))].map(([id, name]) => el("option", { value: id, textContent: name, selected: id === pick })));
   $("live-all").hidden = all < 2;
-  $("videos").replaceChildren(...mine.map(videoCard), ...(mine.length ? [] : [el("li", { className: "soft", textContent: "Nothing in the last 7 days. Every camera could see." })]));
+  $("videos").replaceChildren(...mine.map(videoCard), ...(mine.length ? [] : [el("li", { className: "soft", textContent: "Nothing in the last 30 days. Every camera could see." })]));
   if (data.owner) {
     $("setup").replaceChildren(...data.cameras.map(setupRow), ...(data.cameras.length ? [] : [el("li", { className: "soft", textContent: "None yet." })]));
     for (const [who, token, words] of [["duty", data.duty_token, "Saaf Nazar alerts for the guard on duty"], ["view", data.view_token, "Saaf Nazar cameras, to look at"]]) {

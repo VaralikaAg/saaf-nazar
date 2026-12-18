@@ -145,7 +145,7 @@ Resources:
           - {AllowedOrigins: ["*"], AllowedMethods: [GET, POST], AllowedHeaders: ["*"]}
       LifecycleConfiguration:
         Rules:
-          - {Id: week, Status: Enabled, Prefix: incidents/, ExpirationInDays: 7}
+          - {Id: month, Status: Enabled, Prefix: incidents/, ExpirationInDays: 30}
 
   Alerts:
     Type: AWS::SNS::Topic
