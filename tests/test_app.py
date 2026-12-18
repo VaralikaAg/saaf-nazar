@@ -24,8 +24,10 @@ def jpeg(img):
 
 
 def camera(site, name="Gate 2"):
-    code, cam = call("POST", "/cameras", "admin", {"site": site, "name": name})
+    owner = app.token("owner", site)
+    code, cam = call("POST", "/cameras", owner, {"site": site, "name": name})
     assert code == 200
+    cam["owner"] = owner
     code, _ = call("PUT", f"/cameras/{cam['id']}/reference", cam["key"], {
         "picture": base64.b64encode(jpeg(scene())).decode(), "boxes": {"near": NEAR, "far": FAR}})
     assert code == 200
@@ -295,10 +297,10 @@ def test_telegram_falls_back_to_text(monkeypatch):
 
 
 def test_society_login_and_dashboard():
-    code, me = call("POST", "/sites", "admin", {"name": "Rose Court", "password": "fog-season-1"})
+    code, me = call("POST", "/sites", "", {"name": "Rose Court", "password": "fog-season-1"})
     assert code == 200 and me["site"] == "rose-court"
-    assert call("POST", "/sites", "admin", {"name": "Rose Court", "password": "another-one"})[0] == 409
-    assert call("POST", "/sites", "admin", {"name": "Lily", "password": "short"})[0] == 400
+    assert call("POST", "/sites", "", {"name": "Rose Court", "password": "another-one"})[0] == 409
+    assert call("POST", "/sites", "", {"name": "Lily", "password": "short"})[0] == 400
     assert call("POST", "/login", body={"site": "Rose Court", "password": "nope-nope"})[0] == 403
     assert call("POST", "/login", body={"site": "Nowhere", "password": "fog-season-1"})[0] == 403
     code, again = call("POST", "/login", body={"site": "rose court", "password": "fog-season-1"})
@@ -313,7 +315,7 @@ def test_society_login_and_dashboard():
 
 
 def test_removed_camera_stops_everything():
-    code, me = call("POST", "/sites", "admin", {"name": "Tulip", "password": "fog-season-1"})
+    code, me = call("POST", "/sites", "", {"name": "Tulip", "password": "fog-season-1"})
     cam = camera("tulip")
     frames(cam, MIST)
     open_id = call("GET", "/sites/tulip", me["token"])[1]["cameras"][0]["incident"]
@@ -364,7 +366,7 @@ def test_live_video_calls_and_nothing_kept():
 
 
 def test_password_guessing_is_stopped():
-    assert call("POST", "/sites", "admin", {"name": "Guess Me", "password": "right-password"})[0] == 200
+    assert call("POST", "/sites", "", {"name": "Guess Me", "password": "right-password"})[0] == 200
     for _ in range(app.MAX_FAILS):
         assert call("POST", "/login", "", {"site": "guess-me", "password": "wrong-password"})[0] == 403
     assert call("POST", "/login", "", {"site": "guess-me", "password": "right-password"})[0] == 429  # even the right one waits
@@ -391,3 +393,68 @@ def test_society_named_in_hindi():
     assert ids[0] != ids[1]
     assert call("POST", "/sites", "", {"name": "!!!", "password": "hindi-name-1"})[0] == 400
     assert app.slug("Green Park Society") == "green-park-society"  # names already in use keep their id
+
+
+def test_removed_camera_still_gets_its_last_video(monkeypatch):
+    made = []
+    monkeypatch.setattr(app, "start_clean", made.append)  # the cleaner starts only after the camera is gone
+    cam = camera("leaving")
+    incident = frames(cam, MIST)["incident"]
+    post = call("POST", f"/incidents/{incident}/clips", cam["key"], {"start": app.now()})[1]
+    upload(post, clip())
+    frames(cam, scene())
+    assert call("POST", f"/incidents/{incident}/clips/done", cam["key"])[0] == 200 and made == [incident]
+    assert call("DELETE", f"/cameras/{cam['id']}", cam["owner"])[0] == 200
+    app.clean({"incident": incident}, None)
+    assert call("GET", "/sites/leaving", cam["view_token"])[1]["incidents"][0]["video"] == "ready"
+
+
+def test_video_is_cleaned_against_the_picture_from_when_it_started(monkeypatch):
+    monkeypatch.setattr(app, "start_clean", lambda _: None)
+    cam = camera("retake")
+    old = app.get(app.camera_key(cam["id"]))["reference"]
+    incident = frames(cam, MIST)["incident"]
+    time.sleep(0.01)
+    assert call("PUT", f"/cameras/{cam['id']}/reference", cam["key"], {
+        "picture": base64.b64encode(jpeg(scene(5))).decode(), "boxes": {"near": NEAR, "far": FAR}})[0] == 200
+    assert app.get(app.camera_key(cam["id"]))["reference"] != old
+    assert app.get(app.incident_key(incident))["reference"] == old
+
+
+def test_removing_a_camera_as_its_incident_opens(monkeypatch):
+    cam, real = camera("race"), app.get
+    def slow(key):  # the view goes bad between reading the camera and removing it
+        item = real(key)
+        if key["sk"].startswith("CAM#") and not item.get("incident"):
+            monkeypatch.setattr(app, "get", real)
+            frames(cam, MIST)
+        return item
+    monkeypatch.setattr(app, "get", slow)
+    assert call("DELETE", f"/cameras/{cam['id']}", cam["owner"])[0] == 200
+    monkeypatch.setattr(app, "get", real)
+    assert all(i["closed"] for i in call("GET", "/sites/race", cam["view_token"])[1]["incidents"])
+    assert call("DELETE", f"/cameras/{cam['id']}", cam["owner"])[0] == 404  # already gone
+
+
+def test_hostile_input():
+    cam = camera("hostile")
+    me = cam["owner"]
+    for name in ("", "   ", "\n\t", "\ud800"):
+        assert call("POST", "/cameras", me, {"site": "hostile", "name": name})[0] == 400, repr(name)
+    code, made = call("POST", "/cameras", me, {"site": "hostile", "name": "Gate\n\nCall 999  now"})
+    assert code == 200
+    assert "Gate Call 999 now" in [c["name"] for c in call("GET", "/sites/hostile", me)[1]["cameras"]]  # cannot fake extra lines in an alert
+    path, pic = f"/cameras/{cam['id']}", base64.b64encode(jpeg(scene())).decode()
+    for boxes in (None, [], {}, {"near": NEAR}, {"near": [0, 0, 0, 0], "far": FAR}, {"near": [2, 2, 2, 2], "far": FAR},
+                  {"near": ["nan"] * 4, "far": FAR}, {"near": [1e999] * 4, "far": FAR}, {"near": "abcd", "far": FAR}, {"near": [0.1], "far": FAR}):
+        assert call("PUT", path + "/reference", cam["key"], {"picture": pic, "boxes": boxes})[0] == 400, boxes
+    for picture in (None, 5, "", "!!", base64.b64encode(b"\xff\xd8junk").decode(), base64.b64encode(b"GIF89a").decode()):
+        assert call("PUT", path + "/reference", cam["key"], {"picture": picture, "boxes": {"near": NEAR, "far": FAR}})[0] == 400, picture
+    for body in (b"", b"\xff\xd8", b"x" * 100, b"\xff\xd8" + b"\0" * 1_100_000):
+        assert call("POST", path + "/frames", cam["key"], body, "image/jpeg")[0] in (400, 413)
+    for start in (None, True, -1, 0, 1.5, "1", 10**14):
+        incident = f"1-{cam['id']}"
+        assert call("POST", f"/incidents/{incident}/clips", cam["key"], {"start": start})[0] in (400, 404)
+    assert call("POST", "/cameras", "admin", {"site": "hostile", "name": "x"})[0] == 403  # no master key for strangers' societies
+    assert call("GET", "/sites/../hostile", me)[0] == 404
+    assert call("GET", "/sites/hostile", "é" * 40)[0] == 403

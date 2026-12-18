@@ -4,8 +4,6 @@ frontend:
     build:
       commands:
         - echo "window.API = \"$API_URL\";" > web/config.js
-        # each push gets new addresses for styles and scripts, so a new page never loads with old ones from a browser's cache
-        - sed -i -E "s/(href|src)=\"([a-z]+\.(css|js))\"/\1=\"\2?v=${AWS_COMMIT_ID:-local}\"/g" web/*.html
   artifacts:
     baseDirectory: web
     files: ["**/*"]

@@ -21,7 +21,7 @@ Built for WeMakeDevs × AWS Winter Hacks, December 2026.
 ```
 Phone (camera page) ──frames, clips──▶ API Gateway (HTTP API) ──▶ Lambda "api" ──▶ DynamoDB (cameras, incidents)
         │                                                           │      └────▶ Bedrock, Amazon Nova 2 Lite (second opinion)
-        └──clips by temporary link──────▶ S3 (private, 7-day expiry) │
+        └──clips by temporary link──────▶ S3 (private, 30-day expiry) │
                                                                     └──▶ SNS topic ──▶ email
 Lambda "clean" ◀── started when an incident closes                        └──▶ Lambda "notify" ──▶ Telegram
 Lambda "tick"  ◀── EventBridge Scheduler, every minute: silent cameras, repeat alerts, stuck videos
@@ -86,12 +86,15 @@ Needs the AWS CLI, the AWS SAM CLI and Docker running. Use Mumbai (`ap-south-1`)
    sam build && sam deploy --guided
    ```
    Answer: region `ap-south-1`, your email, the Telegram chat ID, leave SiteUrl empty for now. Answer `y` when it says `ApiFunction has no authentication`: our code checks a key on every request. Confirm both emails SNS sends you (alerts and system errors). Note the `ApiUrl` output.
-5. **Pages:** in Amplify Hosting, connect the GitHub repo (it reads [amplify.yml](amplify.yml) by itself), and add the environment variable `API_URL` with the `ApiUrl` value.
+5. **Pages:** in Amplify Hosting, connect the GitHub repo (it reads [amplify.yml](amplify.yml) by itself), and add the environment variable `API_URL` with the `ApiUrl` value. After changing a style or script, raise the `?v=` number in `web/*.html`, so browsers do not mix old and new files.
 6. Run `sam deploy --guided` again with `SiteUrl` set to the Amplify address, so Telegram messages get an "Open" button.
-7. Anyone can create a society on the home page (up to 8 cameras each). Each society then logs in with its own name and password, and adds and removes its own cameras. Read the admin key back when you need it: `aws ssm get-parameter --region ap-south-1 --name /saaf-nazar/admin-key --with-decryption --query Parameter.Value --output text`
+7. Anyone can create a society on the home page (up to 8 cameras each). Each society then logs in with its own name and password, and adds and removes its own cameras.
 
 ## Limits, honestly
 
+- All alerts go to one Telegram group and one email address, set when you deploy, whichever society they come from.
+- A society cannot yet be deleted, and there is no "forgot password".
+- Amazon Nova's second opinion is built in, but has not answered on our deployment yet: our new AWS account's Nova quota is still 0. Until it is raised, alerts go out with the rule's own answer.
 - Frames sent to Nova may be processed outside India (only the global profile is available from Mumbai).
 - The camera page must stay open on a plugged-in phone; live video goes straight from that phone to the viewer and is never stored; only frames and clips around incidents are.
 - Cleaning handles the first 10 minutes of an incident and assumes the camera did not move.
@@ -103,5 +106,5 @@ Needs the AWS CLI, the AWS SAM CLI and Docker running. Use Mumbai (`ap-south-1`)
 
 - Test clips (not in this repo): `vtest.avi` from the OpenCV samples; sample videos from Intel's IoT DevKit `sample-videos` (CC BY 4.0).
 - Compared models (not in this repo): [PGL-Net](https://huggingface.co/klay11/PGL-Net) (Apache-2.0), [MicroDehazeNet](https://huggingface.co/Vive-k-kumar/micro-dehaze-net) (MIT), YOLOX person detector from the OpenCV model zoo (Apache-2.0).
-- Font: Anek Devanagari (SIL Open Font License), via Google Fonts.
-- AI coding tools used: Claude Code (Anthropic).
+- Fonts: Instrument Sans and Mukta (SIL Open Font License), via Google Fonts.
+- AI used: Claude Code (Anthropic) to write the code; Amazon Nova 2 Lite on Amazon Bedrock inside the product, for the second opinion.

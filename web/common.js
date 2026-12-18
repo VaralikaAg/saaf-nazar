@@ -11,8 +11,8 @@ async function ask(method, path, key, body) {
       body: json ? JSON.stringify(body) : body, signal: AbortSignal.timeout(30000),
     });
   } catch { throw Object.assign(new Error("No connection. Trying again."), { status: 0 }); }
-  const data = await reply.json().catch(() => ({}));
-  if (!reply.ok) throw Object.assign(new Error(data.error || "The server had a problem. Try again."), { status: reply.status });
+  const data = await reply.json().catch(() => null);  // null: something else answered, such as a Wi-Fi login page
+  if (!reply.ok || !data) throw Object.assign(new Error(data?.error || "The server had a problem. Try again."), { status: reply.status });
   return data;
 }
 

@@ -4,7 +4,7 @@ The recordings are real (Wikimedia Commons, see web/demo-credits.txt); the lens 
 with the physics the cleaner assumes, so judges can compare the clean video with the clear picture.
 
     python tools/demo.py check PARKING.mov NIGHT.mov       # local: how each frame is classified, nothing sent
-    python tools/demo.py run   PARKING.mov NIGHT.mov API   # needs AWS access to read the admin key
+    python tools/demo.py run   PARKING.mov NIGHT.mov API   # needs AWS access, to mark the cameras as demos
 """
 import base64, json, os, secrets, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 
@@ -220,7 +220,6 @@ def stack(name):
 def run(sources, api):
     import boto3
     ssm = boto3.client("ssm", region_name="ap-south-1")
-    admin = ssm.get_parameter(Name="/saaf-nazar/admin-key", WithDecryption=True)["Parameter"]["Value"]
     try:
         password = ssm.get_parameter(Name="/saaf-nazar/demo-password", WithDecryption=True)["Parameter"]["Value"]
     except ssm.exceptions.ParameterNotFound:
@@ -229,13 +228,11 @@ def run(sources, api):
     try:
         login = ask(api, "POST", "/login", "", {"site": SOCIETY, "password": password})
     except urllib.error.HTTPError:  # not made yet
-        login = ask(api, "POST", "/sites", admin, {"name": SOCIETY, "password": password})
+        login = ask(api, "POST", "/sites", "", {"name": SOCIETY, "password": password})
     site, owner = login["site"], login["token"]
     for old in ask(api, "GET", f"/sites/{site}", owner)["cameras"]:
         ask(api, "DELETE", f"/cameras/{old['id']}", owner)
-    table = boto3.resource("dynamodb", region_name="ap-south-1").Table(
-        boto3.client("cloudformation", region_name="ap-south-1").describe_stack_resource(
-            StackName="saaf-nazar", LogicalResourceId="Table")["StackResourceDetail"]["PhysicalResourceId"])
+    table = boto3.resource("dynamodb", region_name="ap-south-1").Table(stack("Table"))
     all_frames = render(sources)
     cams, view = [], None
     for (name, src, start, seconds, near, far, effect, at), frames in zip(CAMERAS, all_frames):

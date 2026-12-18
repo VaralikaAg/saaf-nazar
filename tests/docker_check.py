@@ -27,7 +27,7 @@ def call(m,p,key="",body=b"",kind="application/json"):
 jpg=lambda i:cv2.imencode(".jpg",i)[1].tobytes()
 try:
     for n in L: up(n)
-    c,cam,s=call("POST","/cameras","admin",{"site":"dock","name":"Gate"}); print("create (cold)",c,s)
+    c,cam,s=call("POST","/cameras",app.token("owner","dock"),{"site":"dock","name":"Gate"}); print("create (cold)",c,s)
     C=f"/cameras/{cam['id']}"; k=cam["key"]
     c,o,s=call("PUT",C+"/reference",k,{"picture":base64.b64encode(jpg(scene())).decode(),"boxes":{"near":NEAR,"far":FAR}}); print("reference",c,s,o)
     for _ in range(3): c,o,s=call("POST",C+"/frames",k,jpg(degrade(scene(),"mist",.4)),"image/jpeg"); print("mist frame",c,s,o if c!=200 else o["state"])

@@ -194,3 +194,4 @@ footer { position: relative; background: var(--panel); color: #fff; overflow: hi
   .rows .end { margin-left: 0; } .track { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr); } .nights span { letter-spacing: -0.03em; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+#name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .who { min-width: 0; max-width: 100%; } #logout { flex: none; }

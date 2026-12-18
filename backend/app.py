@@ -194,8 +194,8 @@ def move(cam, state, updates, picture=None, scores=None):
             if open_id:  # the report needs to know how long each cause lasted
                 before = table.get_item(Key=incident_key(open_id), ConsistentRead=True).get("Item", {})
                 values["past"] = before.get("past", []) + [[cam["state"], t]]
-            else:
-                values["scores"] = scores or {}
+            else:  # its own clear picture, so the video still works if the camera is removed or set up again meanwhile
+                values |= {"scores": scores or {}, "reference": cam["reference"]}
         write.append(setting(incident_key(incident_id), values))
     try:
         table.meta.client.transact_write_items(TransactItems=[{"Update": {"TableName": table.name} | w} for w in write])
@@ -231,8 +231,13 @@ def tell(incident_id, stamp):
 
 # --- api -----------------------------------------------------------------------------------------
 
+def tidy(name):
+    """One line of text, as it will appear in alerts."""
+    return " ".join(str(name).encode("utf-8", "ignore").decode().split())[:60].strip()
+
+
 def slug(name):
-    name = " ".join(unicodedata.normalize("NFC", str(name)).lower().split())
+    name = unicodedata.normalize("NFC", tidy(name)).lower()
     if any(c.isalpha() and not c.isascii() for c in name):  # "टावर 1" and "सेक्टर 1" must not both become "1"
         return "s-" + hashlib.sha256(name.encode()).hexdigest()[:12]
     return re.sub(r"[^a-z0-9]+", "-", name).strip("-")[:40]
@@ -253,7 +258,7 @@ def signed_in(site, name):
 
 def create_site(req):
     """Open sign-up: anyone can create a society. Cost is bounded per society by MAX_CAMERAS."""
-    name = str(req["json"].get("name", "")).strip()[:60]
+    name = tidy(req["json"].get("name", ""))
     password, site = str(req["json"].get("password", "")), slug(name)
     if not site:
         raise Refused(400, "Give the society a name.")
@@ -288,9 +293,9 @@ def log_in(req):
 
 def create_camera(req):
     site = slug(req["json"].get("site", ""))
-    if not allowed(req["key"], secret("admin-key"), token("owner", site)):
+    if not allowed(req["key"], token("owner", site)):
         raise Refused(403, "Log in to add a camera.")
-    name = str(req["json"].get("name", "")).strip()[:60]
+    name = tidy(req["json"].get("name", ""))
     if not site or not name:
         raise Refused(400, "Give a site name and a camera name.")
     cams = children(site, "CAM#")
@@ -307,10 +312,12 @@ def create_camera(req):
 def delete_camera(req, cam_id):
     if not allowed(req["key"], token("owner", site_of(cam_id))):
         raise Refused(403, "Only the society's login can remove a camera.")
-    cam = get(camera_key(cam_id))
+    # removed first, then its incident closed: frames still on their way are refused, so none can open another
+    cam = table.delete_item(Key=camera_key(cam_id), ReturnValues="ALL_OLD").get("Attributes")
+    if not cam:
+        raise Refused(404, "Not found.")
     if cam.get("incident"):  # nothing more will arrive for it, so no alerts, recovery message or video
         change(incident_key(cam["incident"]), {"closed": now(), "video": "none", "pending": None})
-    table.delete_item(Key=camera_key(cam_id))  # frames still on their way are refused: their writes need the old rev
     return {}
 
 
@@ -485,7 +492,7 @@ def show_site(req, site):
     act, owner = can_act(req, site), allowed(req["key"], token("owner", site))
     incidents = []
     for i in children(site, "INC#", ScanIndexForward=False, Limit=50):
-        out = {k: i.get(k) for k in ("id", "camera", "name", "cause", "action", "opinion", "opened", "closed", "acked",
+        out = {k: i.get(k) for k in ("id", "camera", "name", "cause", "action", "opened", "closed", "acked",
                                      "scores", "video", "recovered", "sha256")}
         out["photo"] = link(i["photo"]) if i.get("photo") else None
         if i.get("video") in ("ready", "failed"):
@@ -496,7 +503,7 @@ def show_site(req, site):
         incidents.append(out)
     # ordinary pictures are never kept: a card shows the setup picture, or the incident's evidence picture
     problem = {i["id"]: i for i in incidents if not i["closed"] and i["photo"]}
-    cams = [{k: c.get(k) for k in ("id", "name", "state", "state_at", "seen", "incident", "scores", "demo")}
+    cams = [{k: c.get(k) for k in ("id", "name", "state", "seen", "incident", "scores", "demo")}
             | ({"picture": problem[c["incident"]]["photo"], "picture_kind": "problem", "picture_at": problem[c["incident"]]["opened"]}
                if c.get("incident") in problem else
                {"picture": link(c["reference"]) if c.get("reference") else None, "picture_kind": "setup"})
@@ -654,7 +661,6 @@ def clean(event, _context):
     incident_id = event["incident"]
     key, base = incident_key(incident_id), f"incidents/{incident_id}"
     item = get(key)
-    cam = get(camera_key(item["camera"]))
     found = s3.list_objects_v2(Bucket=BUCKET, Prefix=f"{base}/original/").get("Contents", [])[:MAX_VIDEO_CLIPS]
     if not found:
         change(key, {"video": "none"})  # nothing was recorded, for example when the camera went offline
@@ -669,7 +675,8 @@ def clean(event, _context):
                 with open(path, "rb") as f:
                     hashes[o["Key"]] = hashlib.file_digest(f, "sha256").hexdigest()
                 clips.append((int(os.path.basename(o["Key"])), path))
-            reference = vision.decode(s3.get_object(Bucket=BUCKET, Key=cam["reference"])["Body"].read())
+            picture = item.get("reference") or get(camera_key(item["camera"]))["reference"]  # older incidents lack it
+            reference = vision.decode(s3.get_object(Bucket=BUCKET, Key=picture)["Body"].read())
             a, b = os.path.join(tmp, "a.mp4"), os.path.join(tmp, "b.mp4")
             started = time.time()
             pct = vision.clean_video(clips, reference, a, b)

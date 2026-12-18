@@ -30,5 +30,5 @@ class Handler(SimpleHTTPRequestHandler):
         self.api() if self.path.startswith(("/sites/", "/cameras/")) else super().do_GET()
 
 
-print("Open http://localhost:8000  (admin key: local)", flush=True)
+print("Open http://localhost:8000", flush=True)
 ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
