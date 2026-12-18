@@ -548,7 +548,8 @@ def tick(_event, _context):
 
 def check(item, t):
     if item["sk"].startswith("CAM#"):
-        if item.get("seen") and item["state"] != "offline" and t - item["seen"] > OFFLINE_MS:
+        # demo cameras are recordings that end; only tools/demo.py can mark one
+        if item.get("seen") and item["state"] != "offline" and t - item["seen"] > OFFLINE_MS and not item.get("demo"):
             move(item, "offline", {"candidate": "offline", "count": 0, "shared": 0, "both": False, "losing": False})
         return
     if not item.get("closed"):

@@ -1,0 +1,14 @@
+Saaf Nazar demo: where the footage comes from
+
+The demo society's cameras play real recordings. The lens mist on "Parking, east" and the fog on
+"Parking, west" are added by tools/demo.py, so the clean video can be checked against the clear picture.
+
+"Parking, east" and "Parking, west":
+  "BLK-HDPTZ12 Security Camera Parking Lot Surveillance Video" by Supercircuits, public domain.
+  https://commons.wikimedia.org/wiki/File:BLK-HDPTZ12_Security_Camera_Parking_Lot_Surveillance_Video.webm
+
+"Back lane, night" (real snow, nothing added):
+  "2026-02-23 02 05 00 10 minutes of near blizzard conditions before dawn in a parking lot in the
+  Mountainview section of Ewing Township, Mercer County, New Jersey" by Famartin, CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0). Cut, scaled to 640x360 and played at 10 frames a second.
+  https://commons.wikimedia.org/wiki/File:2026-02-23_02_05_00_10_minutes_of_near_blizzard_conditions_before_dawn_in_a_parking_lot_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.webm

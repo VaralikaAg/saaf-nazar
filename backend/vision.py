@@ -11,6 +11,7 @@ import numpy as np
 KEPT_MIN = 0.5  # share of reference contrast below which a box counts as lost
 FOG_RATIO = 0.6  # mist on the lens dims near and far alike; fog dims far much more than near
 T_MIN = 0.15  # below this share of surviving scene there is nothing to bring back
+SHARPEN = 0.3  # mist also spreads light; undoing a little of it scored best on real scenes (more brings out noise)
 FPS = 10
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -118,6 +119,7 @@ def clean_frames(frames, haze):
             total += frames[j] * k[..., None]
             weight += k
         out = (total / weight[..., None] - 255 * b) / np.maximum(a, T_MIN)[..., None]
+        out = (out - SHARPEN * cv2.GaussianBlur(out, (0, 0), 3)) / (1 - SHARPEN)
         out = np.clip(out, 0, 255).astype(np.uint8)
         lost = a < T_MIN
         out[lost] = frames[i][lost]
