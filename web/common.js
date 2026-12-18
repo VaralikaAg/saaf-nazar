@@ -22,6 +22,15 @@ function session(value) {
   try { return JSON.parse(localStorage.getItem("saaf-login")); } catch { return null; }
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Live video setup: wait until every address is known, so one note carries them all.
+const settled = (pc) => new Promise((r) => {
+  if (pc.iceGatheringState === "complete") return r();
+  pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && r());
+  setTimeout(r, 4000);
+});
+
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...kids.filter((k) => k != null));

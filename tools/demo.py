@@ -197,6 +197,26 @@ def play(api, cam, frames, tmp, began):
     ask(api, "POST", f"/cameras/{cam_id}/frames", key, jpeg(frames[-1]))
 
 
+def previews(cams, aws):
+    """A 10 s clip of each camera's clear view for its card. Outside incidents/, so it is not deleted after 7 days."""
+    s3, table, bucket = aws
+    with tempfile.TemporaryDirectory() as tmp:
+        for cam_id, frames in cams:
+            path = os.path.join(tmp, "p.mp4")
+            write_clip(path, frames[-10 * FPS:])  # the end: the view is clear again
+            key = f"previews/{cam_id}.mp4"
+            s3.upload_file(path, bucket, key, ExtraArgs={"ContentType": "video/mp4"})
+            table.update_item(Key={"pk": f"SITE#{cam_id.rsplit('-', 1)[0]}", "sk": f"CAM#{cam_id}"},
+                              UpdateExpression="SET preview = :k, preview_at = :t",
+                              ExpressionAttributeValues={":k": key, ":t": int(time.time() * 1000)})
+
+
+def stack(name):
+    import boto3
+    return boto3.client("cloudformation", region_name="ap-south-1").describe_stack_resource(
+        StackName="saaf-nazar", LogicalResourceId=name)["StackResourceDetail"]["PhysicalResourceId"]
+
+
 def run(sources, api):
     import boto3
     ssm = boto3.client("ssm", region_name="ap-south-1")
@@ -239,9 +259,23 @@ def run(sources, api):
             threads[-1].start()
         for th in threads:
             th.join()
+    previews([(cam["id"], frames) for cam, frames, at in cams],
+             (boto3.client("s3", region_name="ap-south-1"), table, stack("Bucket")))
     print("Done. Videos are ready in a minute or two.")
+
+
+def add_previews(sources, api):
+    import boto3
+    ssm = boto3.client("ssm", region_name="ap-south-1")
+    password = ssm.get_parameter(Name="/saaf-nazar/demo-password", WithDecryption=True)["Parameter"]["Value"]
+    login = ask(api, "POST", "/login", "", {"site": SOCIETY, "password": password})
+    by_name = {c["name"]: c["id"] for c in ask(api, "GET", f"/sites/{login['site']}", login["token"])["cameras"]}
+    table = boto3.resource("dynamodb", region_name="ap-south-1").Table(stack("Table"))
+    previews([(by_name[c[0]], f) for c, f in zip(CAMERAS, render(sources))],
+             (boto3.client("s3", region_name="ap-south-1"), table, stack("Bucket")))
 
 
 if __name__ == "__main__":
     mode, sources = sys.argv[1], sys.argv[2:4]
-    check(sources) if mode == "check" else run(sources, sys.argv[4].rstrip("/"))
+    {"check": lambda: check(sources), "previews": lambda: add_previews(sources, sys.argv[4].rstrip("/")),
+     "run": lambda: run(sources, sys.argv[4].rstrip("/"))}[mode]()

@@ -1,7 +1,6 @@
 "use strict";
 const ID = params.get("id"), KEY = params.get("key"), saved = `ready-${ID}`;
 const canvas = $("canvas"), g = canvas.getContext("2d"), video = $("video");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (e) => { $("error").textContent = e.message; };
 const jpeg = () => new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
 if (!ID || !KEY) { $("source").hidden = true; fail(new Error("This link is incomplete. Open the camera link you got when you added the camera.")); }
@@ -26,6 +25,7 @@ async function begin() {
   draw(); setInterval(draw, 100);
   $("error").textContent = ""; $("source").hidden = true; $("live").hidden = false;
   localStorage.getItem(saved) ? ready() : aim();
+  answering();
 }
 
 // --- clear picture and the two objects ---
@@ -140,3 +140,33 @@ async function watch() {
   }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && watching) navigator.wakeLock?.request("screen").catch(() => {}); });
+
+// --- live video: anyone allowed to watch gets this camera's video straight from this phone ---
+// Nothing passes through or is kept by the server: it only hands over the two setup notes.
+const peers = new Set(), MAX_VIEWERS = 4, VIEW_MS = 10 * 60000;
+async function answer(call, ice) {
+  const pc = new RTCPeerConnection({ iceServers: ice });
+  peers.add(pc);
+  const end = () => { pc.close(); peers.delete(pc); };
+  pc.onconnectionstatechange = () => ["failed", "closed", "disconnected"].includes(pc.connectionState) && end();
+  setTimeout(end, VIEW_MS);  // a viewer reconnects by itself if still watching
+  const stream = video.srcObject || canvas.captureStream(10);  // a test video file plays through the canvas
+  stream.getVideoTracks().forEach((t) => pc.addTrack(t, stream));
+  try {
+    await pc.setRemoteDescription({ type: "offer", sdp: call.offer });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await settled(pc);
+    await ask("POST", `/cameras/${ID}/calls/${call.call}/answer`, KEY, { answer: pc.localDescription.sdp });
+  } catch { end(); }
+}
+async function answering() {
+  if (!window.RTCPeerConnection) return;
+  for (;;) {
+    try {
+      const r = await ask("GET", `/cameras/${ID}/calls`, KEY);
+      for (const call of r.calls) if (peers.size < MAX_VIEWERS) answer(call, r.ice);
+      $("viewers").textContent = peers.size ? `${peers.size} watching live now` : "";
+    } catch {}
+    await sleep(3000);
+  }
+}

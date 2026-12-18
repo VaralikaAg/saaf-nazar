@@ -330,13 +330,42 @@ def test_removed_camera_stops_everything():
     assert len(local_aws.sent) == sent
 
 
-def test_live_view():
+def test_live_video_calls_and_nothing_kept():
     cam = camera("live")
-    assert frames(cam, scene(), 1)["next"] == 60
-    assert call("POST", f"/cameras/{cam['id']}/live", "wrong")[0] == 403
-    code, out = call("POST", f"/cameras/{cam['id']}/live", cam["view_token"])
-    assert code == 200 and out["next"] == 2
-    seen = frames(cam, scene(), 1)
-    assert seen["next"] == 2
-    assert call("POST", f"/cameras/{cam['id']}/live", cam["view_token"])[1]["picture"]
-    assert call("POST", "/cameras/live-nothere/live", app.token("view", "live"))[0] == 404
+    cid, view = cam["id"], cam["view_token"]
+    assert frames(cam, scene(), 3)["next"] == 60
+    kept = lambda: sum(o["Key"].endswith(".jpg") for o in app.s3.list_objects_v2(Bucket=app.BUCKET).get("Contents", [])
+                       if "references/" not in o["Key"] and cid in o["Key"])
+    assert kept() == 0  # a clear view is never stored
+    offer = {"offer": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n"}
+    assert call("POST", f"/cameras/{cid}/calls", "wrong", offer)[0] == 403
+    assert call("POST", f"/cameras/{cid}/calls", view, {"offer": "<script>"})[0] == 400
+    assert call("GET", f"/cameras/{cid}/ice", view)[1]["ice"]
+    code, out = call("POST", f"/cameras/{cid}/calls", view, offer)
+    assert code == 200
+    call_id = out["call"]
+    assert call("GET", f"/cameras/{cid}/calls", view)[0] == 403  # only the camera's own phone sees the calls
+    code, out = call("GET", f"/cameras/{cid}/calls", cam["key"])
+    assert [c["call"] for c in out["calls"]] == [call_id] and out["ice"]
+    assert call("GET", f"/cameras/{cid}/calls/{call_id}", view)[1]["answer"] is None
+    answer = {"answer": "v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\n"}
+    assert call("POST", f"/cameras/{cid}/calls/{call_id}/answer", view, answer)[0] == 403
+    assert call("POST", f"/cameras/{cid}/calls/{call_id}/answer", cam["key"], answer)[0] == 200
+    assert call("POST", f"/cameras/{cid}/calls/{call_id}/answer", cam["key"], answer)[0] == 409  # answered once
+    assert call("GET", f"/cameras/{cid}/calls/{call_id}", view)[1]["answer"] == answer["answer"]
+    assert call("GET", f"/cameras/{cid}/calls", cam["key"])[1]["calls"] == []
+    for _ in range(app.MAX_CALLS - 1):
+        assert call("POST", f"/cameras/{cid}/calls", view, offer)[0] == 200
+    assert call("POST", f"/cameras/{cid}/calls", view, offer)[0] == 429  # a few at a time
+    assert call("POST", "/cameras/live-nothere/calls", app.token("view", "live"), offer)[0] == 404
+    frames(cam, MIST, 3)
+    assert kept() == 1  # what shows a problem is kept, as the incident's evidence
+    shown = [c for c in call("GET", "/sites/live", view)[1]["cameras"] if c["id"] == cid][0]
+    assert shown["picture_kind"] == "problem" and shown["picture_at"]
+
+
+def test_password_guessing_is_stopped():
+    assert call("POST", "/sites", "admin", {"name": "Guess Me", "password": "right-password"})[0] == 200
+    for _ in range(app.MAX_FAILS):
+        assert call("POST", "/login", "", {"site": "guess-me", "password": "wrong-password"})[0] == 403
+    assert call("POST", "/login", "", {"site": "guess-me", "password": "right-password"})[0] == 429  # even the right one waits

@@ -31,10 +31,14 @@ function copy(button, text, label) {
 }
 function cameraCard(c) {
   const fresh = c.state === "new", online = c.seen && Date.now() - c.seen < OFFLINE;
-  // a still picture, not a video: say so on it, and how old it is
-  const picture = c.picture
-    ? el("div", { className: "shot" }, el("img", { src: c.picture, alt: `Last picture from ${c.name}` }),
-        el("span", { className: "tag", textContent: `Still picture, ${ago(c.latest_at || c.seen)}` }))
+  // every picture says what it is: live, a recording, or a still and how old
+  const picture = online && !c.demo && !fresh && window.RTCPeerConnection ? liveShot(c)
+    : c.clip  // a short recording, said to be one, never passed off as live
+    ? el("div", { className: "shot" }, el("video", { src: c.clip, poster: c.picture || "", muted: true, autoplay: true, loop: true, playsInline: true, ariaLabel: `Recorded clip from ${c.name}` }),
+        el("span", { className: "tag", textContent: `Recorded clip, ${ago(c.clip_at)}` }))
+    : c.picture
+    ? el("div", { className: "shot" }, el("img", { src: c.picture, alt: `Picture from ${c.name}` }),
+        el("span", { className: "tag", textContent: c.picture_kind === "problem" ? `Picture of the problem, ${ago(c.picture_at)}` : "Setup picture, camera off" }))
     : el("div", { className: "empty", textContent: "No picture yet" });
   const health = fresh ? ["soft", "Not set up yet"] : c.demo ? ["soft", "Demo recording, finished"]
     : online ? ["ok", `Camera on, checked ${ago(c.seen)}`] : ["bad", `No picture since ${c.seen ? ago(c.seen) : "it started"}`];
@@ -65,31 +69,70 @@ function setupRow(c) {
       copyButton, remove));
 }
 
-// --- live view: each camera shown sends a picture every 2 seconds while this is open ---
-let watching = 0;
-async function openLive(cams) {
-  $("live-title").textContent = cams.length === 1 ? `${cams[0].name}, live` : "All cameras, live";
-  const tiles = cams.map((c) => ({ c, img: el("img", { src: c.picture || "", alt: `Live picture from ${c.name}` }), badge: el("span", { className: "tag", textContent: "Connecting..." }), note: el("span", { className: "soft", textContent: "Asking the camera for pictures..." }) }));
-  $("live-grid").className = `live-grid ${cams.length === 1 ? "one" : ""}`;
-  $("live-grid").replaceChildren(...tiles.map((t) => el("figure", {}, el("div", { className: "shot" }, t.img, t.badge), el("figcaption", {}, el("strong", { textContent: t.c.name }), " ", t.note))));
-  $("live-note").textContent = "The first picture can take up to a minute while each phone checks in.";
-  $("live").showModal();
-  const mine = ++watching;
-  while (watching === mine && $("live").open) {
-    await Promise.all(tiles.map(async (t) => {
-      try {
-        const r = await ask("POST", `/cameras/${t.c.id}/live`, TOKEN);
-        if (r.picture) { const next = new Image(); next.src = r.picture; await next.decode().catch(() => {}); if (watching === mine) t.img.src = r.picture; }
-        const live = r.seen && Date.now() - r.seen < 15000;
-        t.badge.className = `tag ${live ? "live" : ""}`;
-        t.badge.textContent = live ? "● LIVE" : "Still picture";
-        t.note.textContent = live ? `${CAUSES[r.state]}. New picture every 2 seconds.` : `Last picture ${r.seen ? ago(r.seen) : "never"}. Waiting for the camera's phone to answer.`;
-      } catch (e) { t.note.textContent = e.message; }
-    }));
-    await new Promise((done) => setTimeout(done, 2000));
+// --- live video, straight from each camera's phone. Nothing is saved anywhere. ---
+const streams = new Map();  // camera id -> one connection, shared by its card and the big view
+function stream(c) {
+  let s = streams.get(c.id);
+  if (s) return s;
+  s = { video: el("video", { muted: true, autoplay: true, playsInline: true, poster: c.picture || "", ariaLabel: `Live video from ${c.name}` }),
+        tag: el("span", { className: "tag", textContent: "Connecting..." }), media: null, pc: null, gone: false, watchers: new Set() };
+  streams.set(c.id, s);
+  connect(c, s);
+  return s;
+}
+function show(s, live, text) {
+  s.tag.className = `tag ${live ? "live" : ""}`; s.tag.textContent = text;
+  for (const v of [s.video, ...s.watchers]) { v.srcObject = live ? s.media : null; }
+}
+async function connect(c, s) {
+  while (!s.gone) {
+    const pc = s.pc = new RTCPeerConnection({ iceServers: (await ask("GET", `/cameras/${c.id}/ice`, TOKEN).catch(() => ({}))).ice || [] });
+    try {
+      pc.addTransceiver("video", { direction: "recvonly" });
+      const lost = new Promise((r) => { pc.onconnectionstatechange = () => ["failed", "closed", "disconnected"].includes(pc.connectionState) && r(); });
+      pc.ontrack = (e) => { s.media = e.streams[0] || new MediaStream([e.track]); show(s, true, "● LIVE"); };
+      await pc.setLocalDescription(await pc.createOffer());
+      await settled(pc);
+      const { call } = await ask("POST", `/cameras/${c.id}/calls`, TOKEN, { offer: pc.localDescription.sdp });
+      let answer = null;
+      for (let i = 0; i < 40 && !answer && !s.gone; i++) {  // the phone checks every 3 seconds
+        await sleep(1500);
+        answer = (await ask("GET", `/cameras/${c.id}/calls/${call}`, TOKEN)).answer;
+      }
+      if (!answer) throw new Error("The camera's phone did not answer.");
+      await pc.setRemoteDescription({ type: "answer", sdp: answer });
+      await lost;
+    } catch (e) { if (!s.gone) show(s, false, e.status === 429 ? "Busy, retrying" : "Not live, retrying"); }
+    pc.close();
+    if (!s.gone) { show(s, false, "Reconnecting..."); await sleep(5000); }
   }
 }
-$("live").onclose = () => { watching++; };
+function stop(id) {
+  const s = streams.get(id);
+  if (!s) return;
+  s.gone = true; s.pc?.close(); streams.delete(id);
+}
+function liveShot(c) {
+  const s = stream(c);
+  return el("div", { className: "shot" }, s.video, s.tag);
+}
+// the phone sends video only while someone looks: stop when the page is hidden, the camera goes off or is removed
+document.addEventListener("visibilitychange", () => { if (document.hidden) [...streams.keys()].forEach(stop); else { drawn = ""; render(); } });
+
+function openLive(cams) {
+  $("live-title").textContent = cams.length === 1 ? `${cams[0].name}, live` : "All cameras, live";
+  $("live-grid").className = `live-grid ${cams.length === 1 ? "one" : ""}`;
+  $("live-grid").replaceChildren(...cams.map((c) => {
+    const s = streams.get(c.id), v = el("video", { muted: true, autoplay: true, playsInline: true, poster: c.picture || "", ariaLabel: `Live video from ${c.name}` });
+    if (s) { s.watchers.add(v); v.srcObject = s.media; }
+    const tag = el("span", { className: s?.tag.className || "tag", textContent: s ? s.tag.textContent : c.demo ? "Demo: recording" : "Camera off" });
+    return el("figure", {}, el("div", { className: "shot" }, c.demo && c.clip ? el("video", { src: c.clip, muted: true, autoplay: true, loop: true, playsInline: true }) : v, tag),
+      el("figcaption", {}, el("strong", { textContent: c.name }), " ", el("span", { className: "soft", textContent: CAUSES[c.state] })));
+  }));
+  $("live-note").textContent = "Video comes straight from each camera's phone and is not saved. Only problems are kept, as proof.";
+  $("live").showModal();
+}
+$("live").onclose = () => { for (const s of streams.values()) s.watchers.clear(); };
 $("live-all").onclick = () => openLive(data.cameras.filter((c) => c.state !== "new"));
 
 // --- videos ---
@@ -162,13 +205,15 @@ function render() {
   $("role").textContent = ROLE[data.owner ? "owner" : data.can_act ? "act" : "view"];
   $("demo-note").hidden = data.site !== "demo-society";
   document.querySelectorAll("[data-owner]").forEach((t) => { t.hidden = !data.owner; });
-  const sig = JSON.stringify([$("only").value, data.owner, data.cameras.map((c) => [c.id, c.state, c.name, c.seen && ago(c.seen), c.picture && ago(c.latest_at)]), data.incidents.map((i) => [i.id, i.action, i.acked, i.closed, i.video]), Math.floor(Date.now() / 60000)]);
+  const sig = JSON.stringify([$("only").value, data.owner, data.cameras.map((c) => [c.id, c.state, c.name, c.seen && ago(c.seen), c.picture_kind, c.picture_at, c.clip_at]), data.incidents.map((i) => [i.id, i.action, i.acked, i.closed, i.video]), Math.floor(Date.now() / 60000)]);
   if (sig === drawn) return; // do not redraw under someone's finger
   drawn = sig;
   const now = data.incidents.filter((i) => !i.closed), all = data.cameras.filter((c) => c.state !== "new").length;
   $("now-count").hidden = !now.length; $("now-count").textContent = now.length;
   $("jobs").replaceChildren(...now.map(job), ...(now.length ? [] : [el("p", { className: "all-clear", textContent: all ? `${all === 1 ? "The camera" : `All ${all} cameras`} can see. Nothing to do.` : "No camera is watching yet." })]));
+  for (const id of streams.keys()) if (!data.cameras.some((c) => c.id === id && c.seen && Date.now() - c.seen < OFFLINE && !c.demo)) stop(id);
   $("cameras").replaceChildren(...data.cameras.map(cameraCard), ...(data.cameras.length ? [] : [el("li", { className: "soft", textContent: data.owner ? "No cameras yet. Add one in Set up cameras." : "No cameras yet." })]));
+  for (const s of streams.values()) s.video.play().catch(() => {});  // a moved video element stops playing
   const pick = $("only").value, mine = data.incidents.filter((i) => !pick || i.camera === pick);
   $("only").replaceChildren(el("option", { value: "", textContent: "All cameras" }),
     ...[...new Map(data.incidents.map((i) => [i.camera, i.name]).concat(data.cameras.map((c) => [c.id, c.name])))].map(([id, name]) => el("option", { value: id, textContent: name, selected: id === pick })));

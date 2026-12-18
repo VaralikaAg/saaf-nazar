@@ -81,7 +81,7 @@ th:first-child { text-align: left; padding-left: 0; }
 button.link { background: none; color: var(--lamp); min-height: 0; padding: 0; font-weight: 400; text-decoration: underline; }
 .cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
 .card { display: block; width: 100%; height: 100%; background: var(--dusk); border-radius: 0.5rem; overflow: hidden; }
-.card img, .card .empty { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--ink); }
+.card img, .card video, .card .empty { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--ink); }
 .card .empty { display: grid; place-items: center; color: var(--soft); }
 .card-body { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 1rem 1rem; }
 .card-body strong { font-size: 1.15rem; font-weight: 650; }
@@ -126,8 +126,8 @@ select { font: inherit; min-height: 2.75rem; padding: 0.4rem 0.7rem; border: 1.5
 .live-grid { display: grid; gap: 0.9rem; margin-top: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
 .live-grid.one { grid-template-columns: 1fr; }
 .live-grid figure { margin: 0; }
-.live-grid img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 0.5rem; }
-.live-grid.one img { aspect-ratio: auto; max-height: 68vh; min-height: 12rem; }
+.live-grid img, .live-grid video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 0.5rem; }
+.live-grid.one img, .live-grid.one video { aspect-ratio: 16 / 9; max-height: 68vh; min-height: 12rem; }
 .live-grid figcaption { margin-top: 0.3rem; }
 
 /* Dashboard tabs: one job per tab */
@@ -162,3 +162,15 @@ h3 { font-size: 1.15rem; margin: 1.75rem 0 0.25rem; }
 .card:has(.card-link):hover { box-shadow: inset 0 0 0 2px var(--lamp); }
 .card .actions button { position: relative; z-index: 1; }  /* Live view stays its own button */
 .card .more { align-self: center; font-size: 0.9rem; }
+
+/* Fog each night: one series, columns from a zero baseline, recessive grid */
+.chart { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 14rem auto; gap: 0.4rem 0.6rem; max-width: 48rem; margin: 0.5rem 0 1rem; }
+.chart .y { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 0.85rem; color: var(--soft); margin: -0.6rem 0; font-variant-numeric: tabular-nums; }
+.chart .plot { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: 0.5rem; border-bottom: 1px solid var(--soft); }
+.chart .grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); opacity: 0.6; }
+.chart .slot { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline-offset: 2px; }
+.chart .col { display: block; width: min(2.5rem, 70%); background: var(--fog); border-radius: 4px 4px 0 0; }
+.chart .value { font-size: 0.85rem; font-weight: 650; margin-bottom: 0.25rem; }
+.chart .slot:hover .col, .chart .slot:focus-visible .col { background: var(--lamp); }
+.chart .slot:hover::after, .chart .slot:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 0.3rem); white-space: nowrap; background: var(--ink); border: 1px solid var(--line); border-radius: 0.3rem; padding: 0.2rem 0.5rem 0; font-size: 0.85rem; z-index: 1; }
+.chart .x { grid-column: 2; display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5rem; text-align: center; font-size: 0.85rem; color: var(--soft); }

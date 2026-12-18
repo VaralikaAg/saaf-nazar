@@ -35,9 +35,10 @@ sns = boto3.client("sns", region_name=REGION)
 CONFIRM = 3  # frames in a row before a state counts
 OFFLINE_MS = 3 * 60_000
 REPEAT_MS = 5 * 60_000
-LIVE_MS, LIVE_EVERY = 30_000, 2  # a live view keeps the camera sending every 2 s while it is open
+CALL_S, CALL_WAIT_MS, MAX_CALLS, MAX_SDP = 120, 60_000, 6, 20_000  # live video setup notes; the video never reaches us
 PENDING_MS = 50_000  # longer than api (25 s) or tick (50 s) may run, so nobody else is still sending it
 KEEP_S = 7 * 86400
+MAX_FAILS, FAIL_MS = 10, 15 * 60_000
 MAX_FRAME, MAX_CLIP = 1_000_000, 10_000_000
 MAX_VIDEO_CLIPS = 60  # shortcut: cleans the first 10 minutes only, split across Lambdas for longer incidents
 CAUSES = ("condensation", "droplets", "dirt", "cobweb", "covered", "fog", "object_in_front", "unsure")
@@ -267,9 +268,17 @@ def create_site(req):
 
 def log_in(req):
     site, password = slug(req["json"].get("site", "")), str(req["json"].get("password", ""))
-    item = table.get_item(Key=site_key(site)).get("Item") if site else None
-    if not item or not hmac.compare_digest(hashed(password, item["salt"]), item["hash"]):
+    item = table.get_item(Key=site_key(site), ConsistentRead=True).get("Item") if site else None
+    if not item:
         raise Refused(403, "Wrong society name or password.")
+    t, fails, since = now(), int(item.get("fails", 0)), int(item.get("fails_at", 0))
+    if fails >= MAX_FAILS and t - since < FAIL_MS:  # stops password guessing
+        raise Refused(429, "Too many wrong passwords. Try again in 15 minutes.")
+    if not hmac.compare_digest(hashed(password, item["salt"]), item["hash"]):
+        change(site_key(site), {"fails": fails + 1 if t - since < FAIL_MS else 1, "fails_at": since if t - since < FAIL_MS else t})
+        raise Refused(403, "Wrong society name or password.")
+    if fails:
+        change(site_key(site), {"fails": 0})
     return signed_in(site, item["name"])
 
 
@@ -348,15 +357,11 @@ def receive_frame(req, cam_id):
     updates = {"candidate": state, "count": count, "shared": shared, "seen": t, "losing": state in ("lens", "fog"),
                "scores": {"near": Decimal(str(near)), "far": Decimal(str(far))}}
     confirmed = state != cam["state"] and count >= CONFIRM
-    live = int(cam.get("live_until", 0)) > t
     if confirmed:
         updates["both"] = shared > 0
     elif state == cam["state"] and shared >= CONFIRM and not cam.get("both"):  # told to wipe before the other camera faded
         updates["both"] = True
         confirmed = get(incident_key(cam["incident"]))["action"] not in ("cobweb", "covered")
-    if confirmed or live or t - int(cam.get("latest_at", 0)) > 600_000:  # not every frame unless watched: each save costs money
-        updates |= {"latest": f"latest/{cam_id}.jpg", "latest_at": t}
-        put_file(updates["latest"], req["body"])
     if confirmed:
         saved = move(cam, state, updates, req["body"], updates["scores"])
     else:
@@ -365,17 +370,75 @@ def receive_frame(req, cam_id):
         raise Refused(409, "Another picture from this camera arrived at the same moment.")
     cam = get(camera_key(cam_id))
     return {"view": state, "state": cam["state"], "near": near, "far": far, "incident": cam.get("incident"),
-            "next": LIVE_EVERY if live else 60 if state == cam["state"] == "clear" else 10}
+            "next": 60 if state == cam["state"] == "clear" else 10}
 
 
-def live_view(req, cam_id):
-    """Someone is watching: the camera sends a picture every few seconds for the next half minute."""
+# --- live video: phone to browser over WebRTC. The server only passes the two setup notes between them. ---
+
+def ice_servers():
+    """Where each side learns its public address, so the phone and the browser can reach each other directly.
+    shortcut: no relay (TURN), so a few strict networks (some mobile data) cannot connect; Kinesis Video Streams
+    gives one but needs a paid AWS plan."""
+    return [{"urls": ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]}]
+
+
+def call_key(cam_id, call_id):
+    return {"pk": f"SITE#{site_of(cam_id)}", "sk": f"CALL#{cam_id}#{call_id}"}
+
+
+def sdp(req, name):
+    text = req["json"].get(name)
+    if not isinstance(text, str) or not text.startswith("v=0") or len(text) > MAX_SDP:
+        raise Refused(400, "That is not a video call setup.")
+    return text
+
+
+def open_calls(cam_id):
+    t = now()
+    return [c for c in children(site_of(cam_id), f"CALL#{cam_id}#") if t - int(c["created"]) < CALL_S * 1000]
+
+
+def watch_ice(req, cam_id):
+    can_act(req, site_of(cam_id))  # anyone who may look at the site, view-only included
+    get(camera_key(cam_id))
+    return {"ice": ice_servers()}
+
+
+def start_call(req, cam_id):
+    """A browser asks to watch. The camera's phone picks this up within a few seconds."""
     can_act(req, site_of(cam_id))
-    if not change(camera_key(cam_id), {"live_until": now() + LIVE_MS}, "attribute_exists(pk)"):
-        raise Refused(404, "Not found.")
-    cam = get(camera_key(cam_id))
-    return {"picture": link(cam["latest"]) if cam.get("latest") else None, "seen": cam.get("seen"),
-            "state": cam["state"], "next": LIVE_EVERY}
+    cam, offer = get(camera_key(cam_id)), sdp(req, "offer")
+    if cam.get("demo"):
+        raise Refused(409, "This demo camera is a recording, so there is no live video.")
+    if len(open_calls(cam_id)) >= MAX_CALLS:
+        raise Refused(429, "Too many people are opening this camera right now. Try again in a minute.")
+    call_id, t = os.urandom(8).hex(), now()
+    table.put_item(Item=call_key(cam_id, call_id) | {"offer": offer, "created": t, "ttl": t // 1000 + CALL_S})
+    return {"call": call_id}
+
+
+def call_answer(req, cam_id, call_id):
+    can_act(req, site_of(cam_id))
+    item = table.get_item(Key=call_key(cam_id, call_id), ConsistentRead=True).get("Item")
+    if not item or now() - int(item["created"]) > CALL_S * 1000:
+        raise Refused(404, "This call has ended. Open the camera again.")
+    return {"answer": item.get("answer")}
+
+
+def waiting_calls(req, cam_id):
+    """The camera's phone asks every few seconds whether anyone wants to watch."""
+    own_camera(req, cam_id)
+    t = now()
+    calls = [{"call": c["sk"].rsplit("#", 1)[1], "offer": c["offer"]} for c in open_calls(cam_id)
+             if not c.get("answer") and t - int(c["created"]) < CALL_WAIT_MS]
+    return {"calls": calls, "ice": ice_servers() if calls else None}
+
+
+def answer_call(req, cam_id, call_id):
+    own_camera(req, cam_id)
+    if not change(call_key(cam_id, call_id), {"answer": sdp(req, "answer")}, "attribute_exists(pk) AND attribute_not_exists(answer)"):
+        raise Refused(409, "Someone already answered this call, or it has ended.")
+    return {}
 
 
 def own_incident(req, incident_id):
@@ -411,9 +474,6 @@ def can_act(req, site):
 
 def show_site(req, site):
     act, owner = can_act(req, site), allowed(req["key"], token("owner", site))
-    cams = [{k: c.get(k) for k in ("id", "name", "state", "state_at", "seen", "incident", "scores", "latest_at", "demo")}
-            | {"picture": link(c["latest"]) if c.get("latest") else None}
-            | ({"key": token("camera", c["id"])} if owner else {}) for c in children(site, "CAM#")]
     incidents = []
     for i in children(site, "INC#", ScanIndexForward=False, Limit=50):
         out = {k: i.get(k) for k in ("id", "camera", "name", "cause", "action", "opinion", "opened", "closed", "acked",
@@ -425,6 +485,14 @@ def show_site(req, site):
             out["clean_url"] = link(f"{base}/clean.mp4") if i["video"] == "ready" else None
             out["clips"] = [link(k) for k in sorted(i.get("sha256") or {})]
         incidents.append(out)
+    # ordinary pictures are never kept: a card shows the setup picture, or the incident's evidence picture
+    problem = {i["id"]: i for i in incidents if not i["closed"] and i["photo"]}
+    cams = [{k: c.get(k) for k in ("id", "name", "state", "state_at", "seen", "incident", "scores", "demo")}
+            | ({"picture": problem[c["incident"]]["photo"], "picture_kind": "problem", "picture_at": problem[c["incident"]]["opened"]}
+               if c.get("incident") in problem else
+               {"picture": link(c["reference"]) if c.get("reference") else None, "picture_kind": "setup"})
+            | {"clip": link(c["preview"]) if c.get("preview") else None, "clip_at": c.get("preview_at")}
+            | ({"key": token("camera", c["id"])} if owner else {}) for c in children(site, "CAM#")]
     out = {"site": site, "can_act": act, "owner": owner, "cameras": cams, "incidents": incidents}
     if owner:  # links the owner hands out: one to answer alerts, one to look only
         out |= {"name": (table.get_item(Key=site_key(site)).get("Item") or {}).get("name", site),
@@ -496,7 +564,11 @@ ROUTES = [
     ("POST", "/login", log_in),
     ("POST", "/cameras", create_camera),
     ("DELETE", f"/cameras/{ID}", delete_camera),
-    ("POST", f"/cameras/{ID}/live", live_view),
+    ("GET", f"/cameras/{ID}/ice", watch_ice),
+    ("POST", f"/cameras/{ID}/calls", start_call),
+    ("GET", f"/cameras/{ID}/calls", waiting_calls),
+    ("GET", f"/cameras/{ID}/calls/([0-9a-f]{{16}})", call_answer),
+    ("POST", f"/cameras/{ID}/calls/([0-9a-f]{{16}})/answer", answer_call),
     ("PUT", f"/cameras/{ID}/reference", set_reference),
     ("POST", f"/cameras/{ID}/frames", receive_frame),
     ("GET", f"/sites/{ID}", show_site),
