@@ -411,7 +411,7 @@ def can_act(req, site):
 
 def show_site(req, site):
     act, owner = can_act(req, site), allowed(req["key"], token("owner", site))
-    cams = [{k: c.get(k) for k in ("id", "name", "state", "state_at", "seen", "incident", "scores")}
+    cams = [{k: c.get(k) for k in ("id", "name", "state", "state_at", "seen", "incident", "scores", "latest_at", "demo")}
             | {"picture": link(c["latest"]) if c.get("latest") else None}
             | ({"key": token("camera", c["id"])} if owner else {}) for c in children(site, "CAM#")]
     incidents = []
@@ -454,15 +454,18 @@ def covered_time(spans):
     return total
 
 
-def report(req, site):
-    """The last 7 nights: time with fog each night, and blind time, causes and response time for each camera."""
+def report(req, site, camera=None):
+    """The last 7 nights: time with fog each night, and blind time, causes and response time for each camera.
+    Given a camera, only that camera's incidents count."""
     can_act(req, site)
     t = now()
     last = (t + NIGHT_SHIFT) // DAY
     nights = range(last - 6, last + 1)
     fog = {n: [] for n in nights}
     cams = {c["id"]: {"name": c["name"], "fog": 0, "lens": 0, "other": 0, "times": 0, "responses": []}
-            for c in children(site, "CAM#") if c["state"] != "new"}
+            for c in children(site, "CAM#") if c["state"] != "new" and camera in (None, c["id"])}
+    if camera and not cams:
+        raise Refused(404, "No such camera in this society.")
     for i in children(site, "INC#"):
         cam, start, seen = cams.get(i["camera"]), int(i["opened"]), False
         if not cam:  # the camera was removed
@@ -483,7 +486,7 @@ def report(req, site):
     for cam in cams.values():
         answers = cam.pop("responses")
         cam |= {"answered": len(answers), "response": median(answers) if answers else None}
-    return {"site": site, "nights": [{"start": n * DAY - NIGHT_SHIFT, "fog": covered_time(fog[n])} for n in nights],
+    return {"site": site, "camera": cams[camera]["name"] if camera else None, "nights": [{"start": n * DAY - NIGHT_SHIFT, "fog": covered_time(fog[n])} for n in nights],
             "cameras": sorted(cams.values(), key=lambda c: -(c["fog"] + c["lens"] + c["other"]))}
 
 
@@ -498,6 +501,7 @@ ROUTES = [
     ("POST", f"/cameras/{ID}/frames", receive_frame),
     ("GET", f"/sites/{ID}", show_site),
     ("GET", f"/sites/{ID}/report", report),
+    ("GET", f"/sites/{ID}/report/{ID}", report),
     ("POST", rf"/incidents/(\d+-[a-z0-9-]{{1,80}})/ack", acknowledge),
     ("POST", rf"/incidents/(\d+-[a-z0-9-]{{1,80}})/clips", clip_upload),
     ("POST", rf"/incidents/(\d+-[a-z0-9-]{{1,80}})/clips/done", clips_done),

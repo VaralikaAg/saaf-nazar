@@ -237,6 +237,14 @@ def test_report():
     assert (first["name"], first["lens"] / minute, first["fog"] / minute, first["times"], first["response"] / minute) == ("A", 5, 20, 1, 4)
     assert (second["fog"] / minute, second["times"], second["answered"], second["response"]) == (15, 1, 0, None)
     assert call("GET", "/sites/rep/report", a["key"])[0] == 403
+    try:  # one camera's own report: only its fog counts
+        app.now = lambda: noon + 60 * minute
+        code, out = call("GET", f"/sites/rep/report/{b['id']}", a["view_token"])
+    finally:
+        app.now = real
+    assert code == 200 and out["camera"] == "B" and [c["name"] for c in out["cameras"]] == ["B"]
+    assert [n["fog"] / minute for n in out["nights"]][-2:] == [10, 5]
+    assert call("GET", "/sites/rep/report/rep-nope", a["view_token"])[0] == 404
 
 
 def test_keys_are_checked():

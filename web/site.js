@@ -5,7 +5,7 @@ let data = null, wanted = params.get("incident"), drawn = "";
 const clock = (ms) => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : clock(ms); };
 const lasted = (i) => { const m = Math.max(1, Math.round(((i.closed || Date.now()) - i.opened) / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
-const here = new URL(".", location.href).href;
+const here = new URL(".", location.href).href, OFFLINE = 3 * 60000;
 
 function job(i) {
   const [hindi, english] = TASKS[i.action] || TASKS.unclear;
@@ -30,16 +30,23 @@ function copy(button, text, label) {
     () => prompt("Copy this link:", text));
 }
 function cameraCard(c) {
-  const picture = c.picture ? el("img", { src: c.picture, alt: `Last picture from ${c.name}` }) : el("div", { className: "empty", textContent: "No picture yet" });
-  const fresh = c.state === "new";
+  const fresh = c.state === "new", online = c.seen && Date.now() - c.seen < OFFLINE;
+  // a still picture, not a video: say so on it, and how old it is
+  const picture = c.picture
+    ? el("div", { className: "shot" }, el("img", { src: c.picture, alt: `Last picture from ${c.name}` }),
+        el("span", { className: "tag", textContent: `Still picture, ${ago(c.latest_at || c.seen)}` }))
+    : el("div", { className: "empty", textContent: "No picture yet" });
+  const health = fresh ? ["soft", "Not set up yet"] : c.demo ? ["soft", "Demo recording, finished"]
+    : online ? ["ok", `Camera on, checked ${ago(c.seen)}`] : ["bad", `No picture since ${c.seen ? ago(c.seen) : "it started"}`];
   return el("li", { className: "card" }, picture,
     el("div", { className: "card-body" },
-      el("strong", { textContent: c.name }),
-      el("span", { className: c.state === "clear" ? "ok" : fresh ? "soft" : "bad", textContent: fresh ? "Not set up yet" : CAUSES[c.state] }),
-      el("span", { className: "soft", textContent: fresh ? (data.owner ? "Finish it in Set up cameras" : "") : c.seen ? `Last picture ${ago(c.seen)}` : "" }),
-      el("div", { className: "actions" }, fresh
-        ? data.owner && el("button", { className: "quiet", textContent: "Set it up", onclick: () => tab("setup") })
-        : el("button", { textContent: "Live view", onclick: () => openLive([c]) }))));
+      fresh ? el("strong", { textContent: c.name })  // the whole card opens this camera's fog report
+        : el("a", { className: "card-link", href: `report.html#site=${SITE}&token=${TOKEN}&camera=${c.id}`, textContent: c.name }),
+      el("span", { className: c.state === "clear" ? "ok" : fresh ? "soft" : "bad", textContent: fresh ? "" : `View: ${CAUSES[c.state]}` }),
+      el("span", { className: health[0], textContent: health[1] }),
+      el("div", { className: "actions" }, ...(fresh
+        ? [data.owner && el("button", { className: "quiet", textContent: "Set it up", onclick: () => tab("setup") })]
+        : [el("button", { textContent: "Live view", onclick: () => openLive([c]) }), el("span", { className: "soft more", textContent: "Tap the card for its fog report" })]))));
 }
 function setupRow(c) {
   const link = cameraLink(c);
@@ -62,9 +69,9 @@ function setupRow(c) {
 let watching = 0;
 async function openLive(cams) {
   $("live-title").textContent = cams.length === 1 ? `${cams[0].name}, live` : "All cameras, live";
-  const tiles = cams.map((c) => ({ c, img: el("img", { src: c.picture || "", alt: `Live picture from ${c.name}` }), note: el("span", { className: "soft", textContent: "Asking the camera for pictures..." }) }));
+  const tiles = cams.map((c) => ({ c, img: el("img", { src: c.picture || "", alt: `Live picture from ${c.name}` }), badge: el("span", { className: "tag", textContent: "Connecting..." }), note: el("span", { className: "soft", textContent: "Asking the camera for pictures..." }) }));
   $("live-grid").className = `live-grid ${cams.length === 1 ? "one" : ""}`;
-  $("live-grid").replaceChildren(...tiles.map((t) => el("figure", {}, t.img, el("figcaption", {}, el("strong", { textContent: t.c.name }), " ", t.note))));
+  $("live-grid").replaceChildren(...tiles.map((t) => el("figure", {}, el("div", { className: "shot" }, t.img, t.badge), el("figcaption", {}, el("strong", { textContent: t.c.name }), " ", t.note))));
   $("live-note").textContent = "The first picture can take up to a minute while each phone checks in.";
   $("live").showModal();
   const mine = ++watching;
@@ -73,7 +80,10 @@ async function openLive(cams) {
       try {
         const r = await ask("POST", `/cameras/${t.c.id}/live`, TOKEN);
         if (r.picture) { const next = new Image(); next.src = r.picture; await next.decode().catch(() => {}); if (watching === mine) t.img.src = r.picture; }
-        t.note.textContent = r.seen && Date.now() - r.seen < 15000 ? `${CAUSES[r.state]}, live` : `last picture ${r.seen ? ago(r.seen) : "never"}. Is its page open?`;
+        const live = r.seen && Date.now() - r.seen < 15000;
+        t.badge.className = `tag ${live ? "live" : ""}`;
+        t.badge.textContent = live ? "● LIVE" : "Still picture";
+        t.note.textContent = live ? `${CAUSES[r.state]}. New picture every 2 seconds.` : `Last picture ${r.seen ? ago(r.seen) : "never"}. Waiting for the camera's phone to answer.`;
       } catch (e) { t.note.textContent = e.message; }
     }));
     await new Promise((done) => setTimeout(done, 2000));
@@ -152,7 +162,7 @@ function render() {
   $("role").textContent = ROLE[data.owner ? "owner" : data.can_act ? "act" : "view"];
   $("demo-note").hidden = data.site !== "demo-society";
   document.querySelectorAll("[data-owner]").forEach((t) => { t.hidden = !data.owner; });
-  const sig = JSON.stringify([$("only").value, data.owner, data.cameras.map((c) => [c.id, c.state, c.name, c.seen && ago(c.seen)]), data.incidents.map((i) => [i.id, i.action, i.acked, i.closed, i.video]), Math.floor(Date.now() / 60000)]);
+  const sig = JSON.stringify([$("only").value, data.owner, data.cameras.map((c) => [c.id, c.state, c.name, c.seen && ago(c.seen), c.picture && ago(c.latest_at)]), data.incidents.map((i) => [i.id, i.action, i.acked, i.closed, i.video]), Math.floor(Date.now() / 60000)]);
   if (sig === drawn) return; // do not redraw under someone's finger
   drawn = sig;
   const now = data.incidents.filter((i) => !i.closed), all = data.cameras.filter((c) => c.state !== "new").length;

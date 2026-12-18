@@ -14,27 +14,31 @@
 <p class="actions" id="signed" hidden><a class="button" href="site.html">Open your dashboard</a></p>
 
 <div class="two" id="enter">
+<section class="auth" aria-label="Log in or create a society">
+<div class="tabs" role="tablist">
+<button role="tab" data-auth="login" aria-selected="true">Log in</button>
+<button role="tab" data-auth="create" aria-selected="false">Create a society</button>
+</div>
 <form id="login">
-<h2>Log in</h2>
 <label>Society name <input id="login-site" required maxlength="60" autocomplete="organization"></label>
 <label>Password <input id="login-password" type="password" required autocomplete="current-password"></label>
 <button>Log in</button>
 <p class="error" id="login-error" role="alert"></p>
+<p class="soft">New here? <button type="button" class="link" data-auth="create">Create a society</button></p>
 </form>
-<div>
-<h2>Just looking?</h2>
-<p>Open a demo society: three cameras playing real recordings, two of them misted or fogged, with their clean videos. No login.</p>
-<p><a class="button" href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">See the demo</a> <a class="soft" href="demo-credits.txt">Footage credits</a></p>
-<details>
-<summary>Create a new society</summary>
-<form id="create">
+<form id="create" hidden>
 <label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
 <label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
 <label>Admin key, from whoever runs Saaf Nazar <input id="admin" type="password" required autocomplete="off"></label>
-<button class="quiet">Create society</button>
+<button>Create society</button>
 <p class="error" id="create-error" role="alert"></p>
+<p class="soft">Already have one? <button type="button" class="link" data-auth="login">Log in</button></p>
 </form>
-</details>
+</section>
+<div class="demo-box">
+<h2>Just looking?</h2>
+<p>Open a demo society: three cameras playing real recordings, two of them misted or fogged, with their clean videos. No login.</p>
+<p class="actions"><a class="button" href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">See the demo</a> <a class="soft" href="demo-credits.txt">Footage credits</a></p>
 </div>
 </div>
 
@@ -61,28 +65,12 @@ async function enter(e, form, path, key, body) {
   catch (err) { error.textContent = err.message; button.disabled = false; }
 }
 $("login").onsubmit = (e) => enter(e, $("login"), "/login", "", { site: $("login-site").value, password: $("login-password").value });
+function auth(which) {
+  document.querySelectorAll("[role=tab][data-auth]").forEach((t) => t.setAttribute("aria-selected", t.dataset.auth === which));
+  $("login").hidden = which !== "login"; $("create").hidden = which !== "create";
+  $(which === "login" ? "login-site" : "new-site").focus();
+}
+document.querySelectorAll("[data-auth]").forEach((b) => { b.onclick = () => auth(b.dataset.auth); });
 $("create").onsubmit = (e) => enter(e, $("create"), "/sites", $("admin").value, { name: $("new-site").value, password: $("new-password").value });
-</script><script src="common.js"></script>
-<script>
-"use strict";
-const gate = '<rect width="640" height="300" fill="#31424f"/><path d="M0 120h640v180H0z" fill="#5d6a6f"/><path d="M0 300 250 120h140l250 180z" fill="#48545a"/><path d="M60 60h90v170H60zM490 60h90v170h-90z" fill="#8a5a44"/><path d="M50 48h110v14H50zM480 48h110v14H480z" fill="#c7b299"/><path d="M150 110h340M150 130h340M150 150h340" stroke="#ffb52e" stroke-width="5"/><circle cx="535" cy="34" r="12" fill="#ffe7b3"/><g fill="#a8342c"><circle cx="300" cy="158" r="11" fill="#d7a37c"/><path d="M285 172h30l5 48h-40z"/><path d="M286 220h12v36h-12zM303 220h12v36h-12z" fill="#1c2a44"/></g>';
-$("hero").innerHTML = `<svg class="pic" viewBox="0 0 640 300" role="img" aria-label="Drawing of a society gate seen through a misted camera"><defs><filter id="mist"><feGaussianBlur stdDeviation="9"/></filter></defs><g filter="url(#mist)">${gate}</g><rect width="640" height="300" fill="#e3e9ec" opacity=".74"/></svg><div class="top"><svg class="pic" viewBox="0 0 640 300" aria-hidden="true">${gate}</svg></div>`;
-wiper($("hero"));
-
-$("add").onsubmit = async (e) => {
-  e.preventDefault();
-  $("error").textContent = "";
-  e.submitter.disabled = true;
-  try {
-    const c = await ask("POST", "/cameras", $("admin").value, { site: $("site").value, name: $("name").value });
-    const at = new URL(".", location.href).href, set = (id, url) => Object.assign($(id), { href: url, textContent: url, className: "hash" });
-    set("camera-link", `${at}camera.html#id=${c.id}&key=${c.key}`);
-    set("site-link", `${at}site.html#site=${c.site}&token=${c.site_token}`);
-    set("view-link", `${at}site.html#site=${c.site}&token=${c.view_token}`);
-    $("made").textContent = `${$("name").value} added`;
-    $("links").hidden = false;
-  } catch (err) { $("error").textContent = err.message; }
-  e.submitter.disabled = false;
-};
 </script>
 </body></html>
