@@ -27,7 +27,7 @@ class Handler(SimpleHTTPRequestHandler):
     do_POST = do_PUT = do_DELETE = api
 
     def do_GET(self):
-        self.api() if self.path.startswith("/sites/") else super().do_GET()
+        self.api() if self.path.startswith(("/sites/", "/cameras/")) else super().do_GET()
 
 
 print("Open http://localhost:8000  (admin key: local)", flush=True)

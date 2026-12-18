@@ -12,3 +12,6 @@ The demo society's cameras play real recordings. The lens mist on "Parking, east
   Mountainview section of Ewing Township, Mercer County, New Jersey" by Famartin, CC BY-SA 4.0
   (https://creativecommons.org/licenses/by-sa/4.0). Cut, scaled to 640x360 and played at 10 frames a second.
   https://commons.wikimedia.org/wiki/File:2026-02-23_02_05_00_10_minutes_of_near_blizzard_conditions_before_dawn_in_a_parking_lot_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.webm
+
+The home page uses the same two recordings. The moving snow behind the glass is the Famartin clip, cropped, shortened and
+compressed, with our own mist drawn over it (CC BY-SA 4.0); the car park pictures are frames from the Supercircuits video.

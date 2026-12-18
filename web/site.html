@@ -1,77 +1,93 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Mukta:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
 <title>Dashboard - Saaf Nazar</title></head>
 <body>
-<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a>
-<nav class="nav"><span id="name"></span><span id="role" class="badge"></span><button id="logout" class="link" hidden>Log out</button></nav></header>
-<main>
-<p class="note" id="demo-note" hidden>This is a demo society. Its cameras play real recordings; lens mist was added to "Parking, east" and fog to "Parking, west". Open <strong>Videos</strong> to compare each clean video with the original.</p>
+<header class="bar">
+<a class="brand" href="index.html" aria-label="Saaf Nazar home"><span lang="hi">साफ़ नज़र</span></a>
 <nav class="tabs" role="tablist" aria-label="Dashboard">
 <button role="tab" data-tab="now">Now <span class="count" id="now-count" hidden></span></button>
 <button role="tab" data-tab="videos">Videos</button>
-<button role="tab" data-tab="setup" data-owner hidden>Set up cameras</button>
-<button role="tab" data-tab="people" data-owner hidden>Guard links</button>
-<a id="report" class="tab-link">Fog report</a>
+<button role="tab" data-tab="report">Fog report</button>
+<button role="tab" data-tab="setup" data-owner hidden>Cameras and people</button>
 </nav>
+<div class="who"><span id="name"></span><span id="role" class="soft wide"></span><button id="logout" class="link" hidden>Log out</button></div>
+</header>
+<main>
 <p class="error" id="error" role="alert"></p>
 
 <section id="tab-now" role="tabpanel">
-<div id="jobs" aria-live="polite"></div>
-<div class="heading"><h2>What each camera sees</h2><button id="live-all" class="quiet" hidden>Watch all live</button></div>
-<ul class="cards" id="cameras"></ul>
+<div class="desk">
+<section class="big-view" id="view" aria-label="Selected camera"></section>
+<div class="side" id="jobs" aria-live="polite"></div>
+<ul class="tiles" id="cameras"></ul>
+</div>
+<section id="day" hidden>
+<h2>The last 24 hours</h2>
+<div class="track" id="track"></div>
+<p class="keys"><span><i class="lens"></i>Lens needed a wipe</span><span><i class="fog"></i>Fog</span><span><i class="other"></i>Something else</span><span><i></i>Nothing wrong</span><span><i class="off"></i>Camera off</span></p>
+</section>
 </section>
 
 <section id="tab-videos" role="tabpanel" hidden>
-<div class="heading"><h2>Every time a camera could not see</h2><label class="show">Camera <select id="only"></select></label></div>
-<p class="soft">Last 30 days, newest first. Tap one to watch its clean video next to the original.</p>
-<ul class="cards" id="videos"></ul>
+<h1>What you missed, and what we got back</h1>
+<div class="desk">
+<div>
+<div id="stage"></div>
+<div class="under" id="watch" hidden>
+<div class="modes" role="group" aria-label="How to show the video"><button data-mode="wipe">Slide to compare</button><button data-mode="side">Side by side</button></div>
+<div class="actions" id="downloads"></div>
+</div>
+<p id="watch-note"></p>
+<details id="proof" hidden><summary>Original files and their fingerprints</summary><ul class="rows" id="files"></ul></details>
+</div>
+<div class="side">
+<label class="show">Camera <select id="only"></select></label>
+<ul class="list" id="videos"></ul>
+<p class="soft">Kept for 30 days, then deleted.</p>
+</div>
+</div>
+</section>
+
+<section id="tab-report" role="tabpanel" hidden>
+<div class="heading"><h1 id="total">Fog report</h1><label class="show">Show <select id="report-camera"></select></label></div>
+<ol class="nights" id="nights" aria-label="Fog each night"></ol>
+<p class="soft">The last 7 nights. A night runs from noon to noon.</p>
+<h2>Camera by camera</h2>
+<div class="scroll" tabindex="0" role="group" aria-label="Time each camera could not see"><table>
+<thead><tr><th scope="col">Camera</th><th scope="col">Fog</th><th scope="col">Lens needed a wipe</th><th scope="col">Something else</th><th scope="col">Times it went blind</th><th scope="col">Someone answered</th><th scope="col">Usually within</th></tr></thead>
+<tbody id="report-rows"></tbody></table></div>
 </section>
 
 <section id="tab-setup" role="tabpanel" hidden>
-<h2>Add a camera in 3 steps</h2>
-<ol class="steps">
-<li><strong>Name it</strong> below, for example "Gate 2".</li>
-<li><strong>Send its link to the phone</strong> that will be the camera, with WhatsApp or by copying it.</li>
-<li><strong>On that phone</strong>, open the link, fix the phone in place, take one clear picture and tap something near and something far.</li>
-</ol>
+<h1>Cameras and people</h1>
+<div class="halves">
+<section>
+<h2>Add a camera</h2>
 <form id="add-camera" class="inline">
-<label>Camera name <input id="camera-name" required maxlength="60" placeholder="Gate 2" autocomplete="off"></label>
+<label>What does it look at? <input id="camera-name" required maxlength="60" placeholder="Back gate" autocomplete="off"></label>
 <button>Add camera</button>
 </form>
 <p class="ok" id="added" role="status"></p>
-<h2>Your cameras</h2>
+<p class="soft">Then send its link to the old phone. On that phone, open the link, fix it in place, take one picture on a clear day, and tap something near and something far.</p>
 <ul class="rows" id="setup"></ul>
 </section>
-
-<section id="tab-people" role="tabpanel" hidden>
-<h2>Links for other people</h2>
-<p>Your society name and password can do everything. Give other people one of these links instead. No password needed.</p>
-<h3>For the guard on duty</h3>
-<p class="soft">Sees alerts and can press "I'm on it". Cannot add or remove cameras.</p>
-<p class="copy-row"><input id="duty-link" readonly aria-label="Guard link"><button class="quiet" data-copy="duty-link">Copy</button><a class="button quiet" id="duty-wa" target="_blank" rel="noopener">WhatsApp</a></p>
-<h3>For people who only watch</h3>
-<p class="soft">Committee members, residents. Can look at cameras and videos, nothing else.</p>
-<p class="copy-row"><input id="view-link" readonly aria-label="View-only link"><button class="quiet" data-copy="view-link">Copy</button><a class="button quiet" id="view-wa" target="_blank" rel="noopener">WhatsApp</a></p>
-</section>
-</main>
-
-<dialog id="player" aria-labelledby="player-title">
-<div class="dialog-head"><h2 id="player-title"></h2><button class="quiet" data-close>Close</button></div>
-<div class="modes" role="group" aria-label="How to show the video">
-<button data-mode="side">Side by side</button><button data-mode="wipe">Wipe</button><button data-mode="clean">Clean</button><button data-mode="original">Original</button>
+<section>
+<h2>Share a link</h2>
+<div class="panel">
+<h3>The guard on duty</h3>
+<p class="soft">Sees every camera and can say “I’m on it”. Can’t add or remove anything.</p>
+<p class="actions"><a class="button" id="duty-wa" target="_blank" rel="noopener">Send on WhatsApp</a><button class="quiet" data-copy="duty">Copy link</button></p>
 </div>
-<div id="stage"></div>
-<p id="watch-note" class="soft"></p>
-<div class="actions" id="downloads"></div>
-<details><summary>Original files and their fingerprints</summary><ul class="rows" id="files"></ul></details>
-</dialog>
-
-<dialog id="live" aria-labelledby="live-title">
-<div class="dialog-head"><h2 id="live-title"></h2><button class="quiet" data-close>Close</button></div>
-<div id="live-grid" class="live-grid"></div>
-<p id="live-note" class="soft" aria-live="polite"></p>
-</dialog>
-
+<div class="panel">
+<h3>Anyone who just wants to look</h3>
+<p class="soft">Committee members, for example. They can watch, and that’s all.</p>
+<p class="actions"><a class="button" id="view-wa" target="_blank" rel="noopener">Send on WhatsApp</a><button class="quiet" data-copy="view">Copy link</button></p>
+</div>
+</section>
+</div>
+</section>
+<p class="soft" id="demo-note" hidden>This is a demo society. Its cameras play real recordings. We added mist to “Parking, east” and fog to “Parking, west”, so you can check the clean video against the real view. <a href="demo-credits.txt">Footage credits</a></p>
+</main>
 <script src="config.js"></script><script src="common.js"></script><script src="site.js"></script>
 </body></html>

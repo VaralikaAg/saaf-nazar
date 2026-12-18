@@ -1,75 +1,131 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
-<title>Saaf Nazar</title>
-<meta name="description" content="Tells the person on duty whether to wipe a blind camera or go and stand there, then cleans up the video."></head>
-<body>
-<header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a></header>
-<main>
-<h1>Wipe it, or stand there?</h1>
-<p>On a winter night a camera turns white. If the lens is misted, a cloth fixes it. If it is fog, someone has to go and look. Saaf Nazar tells the person on duty which one it is, then cleans up the video of what the camera missed.</p>
-<div class="wipe hint" id="hero"></div>
-<p class="soft sides"><span>Clean view</span><span>Misted view</span></p>
-
-<p class="actions" id="signed" hidden><a class="button" href="site.html">Open your dashboard</a></p>
-
-<div class="two" id="enter">
-<section class="auth" aria-label="Log in or create a society">
-<div class="tabs" role="tablist">
-<button role="tab" data-auth="login" aria-selected="true">Log in</button>
-<button role="tab" data-auth="create" aria-selected="false">Create a society</button>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Mukta:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<title>Saaf Nazar: your camera isn’t broken, it’s winter</title>
+<meta name="description" content="When a security camera turns white, Saaf Nazar tells the guard whether to wipe the lens or go and stand there, then cleans up the video of what it missed."></head>
+<body class="home">
+<section class="hero" id="hero">
+<picture><source srcset="img/hero.jpg" media="(prefers-reduced-motion: reduce)"><img class="back" src="img/hero.webp" alt="Street lamp and snow falling on an empty lane at night"></picture>
+<div class="shade"></div>
+<canvas id="glass" aria-hidden="true"></canvas>
+<header class="edge">
+<a class="brand" href="index.html"><span lang="hi">साफ़ नज़र</span> <span class="wide">Saaf Nazar</span></a>
+<nav class="wide" aria-label="Main"><a href="#mist-or-fog">Mist or fog?</a><a href="#clean-video">Clean video</a><a href="#makers">For camera makers</a></nav>
+<div class="enter" id="enter"><a href="login.html">Log in</a><a class="button" href="login.html#create">Create a society</a></div>
+</header>
+<div class="edge pitch">
+<h1>Your camera isn’t broken. It’s winter.</h1>
+<p>The picture goes white at 3 am. Does someone wipe the lens, or walk out and stand at the gate? Saaf Nazar works it out and tells the guard, in Hindi.</p>
 </div>
-<form id="login">
-<label>Society name <input id="login-site" required maxlength="60" autocomplete="organization"></label>
-<label>Password <input id="login-password" type="password" required autocomplete="current-password"></label>
-<button>Log in</button>
-<p class="error" id="login-error" role="alert"></p>
-<p class="soft">New here? <button type="button" class="link" data-auth="create">Create a society</button></p>
-</form>
-<form id="create" hidden>
-<label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
-<label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
-<button>Create society</button>
-<p class="error" id="create-error" role="alert"></p>
-<p class="soft">Already have one? <button type="button" class="link" data-auth="login">Log in</button></p>
-</form>
+<div class="edge foot">
+<a class="button maroon" href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">Look around the demo society</a>
+<p class="hint" id="hint" hidden>Go on, wipe the glass.</p>
+</div>
 </section>
-<div class="demo-box">
-<h2>Just looking?</h2>
-<p>Open a demo society: three cameras playing real recordings, two of them misted or fogged, with their clean videos. No login.</p>
-<p class="actions"><a class="button" href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">See the demo</a> <a class="soft" href="demo-credits.txt">Footage credits</a></p>
-</div>
-</div>
 
-<h2>How it works</h2>
-<ol class="steps">
-<li><strong>An old phone becomes the camera.</strong> Open its camera link, take one clear picture, tap something near and something far.</li>
-<li><strong>The guard gets one instruction</strong> on Telegram, in Hindi and English: wipe the lens, or go and stand there.</li>
-<li><strong>Afterwards you get a clean video</strong> of the time the camera was blind, next to the untouched original.</li>
+<main>
+<section class="edge band" id="mist-or-fog">
+<h2>Both look white. Only one needs a cloth.</h2>
+<div class="pair">
+<article>
+<img src="img/east-mist.jpg" alt="Car park seen through a misted lens, evenly blurred" loading="lazy">
+<p class="order" lang="hi">कपड़े से पोंछें।</p>
+<h3>Mist on the lens: wipe it</h3>
+<p>Mist sits on the glass, so the car beside you and the trees at the back fade by the same amount.</p>
+<div class="bars"><span>Near</span><i style="--v:38%"></i><span>38% visible</span><span>Far</span><i style="--v:39%"></i><span>39% visible</span></div>
+</article>
+<article>
+<img src="img/west-fog.jpg" alt="The car park in fog: near cars visible, the far end gone" loading="lazy">
+<p class="order" lang="hi">वहाँ जाकर खड़े हों।</p>
+<h3>Fog in the air: go and stand there</h3>
+<p>Fog eats the far end first. You can polish that lens all night and still not see the back wall.</p>
+<div class="bars fog"><span>Near</span><i style="--v:84%"></i><span>84% visible</span><span>Far</span><i style="--v:0%"></i><span>0% visible</span></div>
+</article>
+</div>
+</section>
+
+<section class="night">
+<div class="edge band split">
+<div>
+<h2>Nobody stares at nine screens all night.</h2>
+<p>So we do. The camera checks itself every minute, and every ten seconds once something looks off. Three bad looks in a row and the guard’s phone buzzes.</p>
+<p>No reply in five minutes? It buzzes again. When the view comes back, everyone hears how long it was gone.</p>
+</div>
+<div class="message">
+<img src="img/west-fog.jpg" alt="" loading="lazy">
+<div>
+<p><strong>Parking, west</strong></p>
+<p lang="hi">कोहरा है, पोंछने से फ़ायदा नहीं। वहाँ जाकर खड़े हों।</p>
+<p>It is fog, wiping will not help. Go and stand there.</p>
+<button type="button" class="maroon" id="ack">I’m on it</button>
+</div>
+</div>
+</div>
+</section>
+
+<section class="edge band" id="clean-video">
+<div class="split low">
+<h2>So what did we miss?</h2>
+<p>Once the view is back, you get a cleaned-up video of the white part, next to the untouched original. Drag across the picture.</p>
+</div>
+<div class="wipe" id="compare"><img id="before" src="img/fog-before.jpg" alt="Original video frame"><div class="top"><img id="after" src="img/fog-after.jpg" alt="Cleaned video frame"></div><span class="tag">Original</span><span class="tag right">Cleaned</span></div>
+<div class="under">
+<div class="modes"><button type="button" data-clip="fog" aria-pressed="true">Through fog</button><button type="button" data-clip="lens" aria-pressed="false">Through mist</button></div>
+<p>On this <span id="kind">foggy</span> clip we could bring back about <span id="share">70</span>% of the view. <strong>Where nothing got through, we draw stripes. We don’t guess, and we never paint in a face that wasn’t there.</strong></p>
+</div>
+</section>
+
+<section class="makers" id="makers">
+<div class="edge band">
+<h2 class="big">Make cameras? Teach yours to speak up.</h2>
+<div class="split top-aligned">
+<div>
+<p>Your customers blame the camera when the glass mists over. Send us one clear picture when it’s installed, then a frame a minute. We send back what’s wrong, so your app can say what to do.</p>
+<p>No new hardware. Nothing to flash. It’s a web request.</p>
+<p><a class="button" href="https://github.com/VaralikaAg/saaf-nazar" rel="noopener">See how it plugs in</a></p>
+</div>
+<pre tabindex="0" aria-label="Example request and reply">POST /cameras/parking-west/frames
+<span>one JPEG</span>
+
+{
+  "view": "fog",
+  "near": 0.84,
+  "far": 0.0,
+  "next": 10
+}</pre>
+</div>
+<div class="proof">
+<p><strong>Right 358 times out of 360.</strong> Clear, mist or fog, on public footage with weather we added. Real winters are the next test.</p>
+<p><strong>16 milliseconds to clean a frame,</strong> on an ordinary laptop. No graphics card.</p>
+<p><strong>Originals stay original.</strong> Every clip keeps a fingerprint, so you can show it was never touched.</p>
+</div>
+</div>
+</section>
+
+<section class="edge band split">
+<div class="phone"><div>
+<picture><source srcset="img/lane.jpg" media="(prefers-reduced-motion: reduce)"><img src="img/lane.webp" alt="Phone showing its own view of a snowy lane" loading="lazy"></picture>
+<p><strong>Can see</strong><br>Keep this page open and the phone plugged in.</p>
+</div></div>
+<div>
+<h2>That old phone in the drawer? Camera.</h2>
+<ol class="lines">
+<li><strong>Prop it up and plug it in.</strong> Point it at the gate and open the link we give you.</li>
+<li><strong>Take one picture on a clear day.</strong> Tap something close, then something far away.</li>
+<li><strong>WhatsApp the guard a link.</strong> Nothing to install, no password to forget.</li>
 </ol>
+</div>
+</section>
 </main>
-<script src="config.js"></script><script src="common.js"></script>
-<script>
-"use strict";
-const gate = '<rect width="640" height="300" fill="#31424f"/><path d="M0 120h640v180H0z" fill="#5d6a6f"/><path d="M0 300 250 120h140l250 180z" fill="#48545a"/><path d="M60 60h90v170H60zM490 60h90v170h-90z" fill="#8a5a44"/><path d="M50 48h110v14H50zM480 48h110v14H480z" fill="#c7b299"/><path d="M150 110h340M150 130h340M150 150h340" stroke="#ffb52e" stroke-width="5"/><circle cx="535" cy="34" r="12" fill="#ffe7b3"/><g fill="#a8342c"><circle cx="300" cy="158" r="11" fill="#d7a37c"/><path d="M285 172h30l5 48h-40z"/><path d="M286 220h12v36h-12zM303 220h12v36h-12z" fill="#1c2a44"/></g>';
-$("hero").innerHTML = `<svg class="pic" viewBox="0 0 640 300" role="img" aria-label="Drawing of a society gate seen through a misted camera"><defs><filter id="mist"><feGaussianBlur stdDeviation="9"/></filter></defs><g filter="url(#mist)">${gate}</g><rect width="640" height="300" fill="#e3e9ec" opacity=".74"/></svg><div class="top"><svg class="pic" viewBox="0 0 640 300" aria-hidden="true">${gate}</svg></div>`;
-wiper($("hero"));
 
-if (session()) $("signed").hidden = false;
-async function enter(e, form, path, key, body) {
-  e.preventDefault();
-  const button = form.querySelector("button"), error = form.querySelector(".error");
-  error.textContent = ""; button.disabled = true;
-  try { session(await ask("POST", path, key, body)); location.href = "site.html"; }
-  catch (err) { error.textContent = err.message; button.disabled = false; }
-}
-$("login").onsubmit = (e) => enter(e, $("login"), "/login", "", { site: $("login-site").value, password: $("login-password").value });
-function auth(which) {
-  document.querySelectorAll("[role=tab][data-auth]").forEach((t) => t.setAttribute("aria-selected", t.dataset.auth === which));
-  $("login").hidden = which !== "login"; $("create").hidden = which !== "create";
-  $(which === "login" ? "login-site" : "new-site").focus();
-}
-document.querySelectorAll("[data-auth]").forEach((b) => { b.onclick = () => auth(b.dataset.auth); });
-$("create").onsubmit = (e) => enter(e, $("create"), "/sites", "", { name: $("new-site").value, password: $("new-password").value });
-</script>
+<footer>
+<img class="back" src="img/hero.jpg" alt="" loading="lazy">
+<div class="edge">
+<h2 class="big">Fog’s on its way. Be ready for it.</h2>
+<a class="button" href="login.html#create">Create a society</a>
+<div class="small"><p><span lang="hi">साफ़ नज़र</span> means clear sight. Made in India, running on AWS in Mumbai.</p>
+<p>Snow footage by Famartin, <a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>, with mist added. Car park footage by Supercircuits, public domain, with mist and fog added. <a href="demo-credits.txt">Full credits</a></p></div>
+</div>
+</footer>
+<script src="config.js"></script><script src="common.js"></script><script src="home.js"></script>
 </body></html>

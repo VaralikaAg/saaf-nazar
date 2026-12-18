@@ -13,7 +13,7 @@ Built for WeMakeDevs × AWS Winter Hacks, December 2026.
    - **Near and far dimmed alike, while another camera is also losing its view**: dew can settle on every lens at once, so this may be mist or fog → "Wipe once. If it stays white, go and stand there."
    - It also spots a covered camera, darkness, and a camera that stops sending.
 3. Three bad frames in a row open an incident. The person on duty gets a Telegram message with the picture and an "I'm on it" link; maintenance gets an email. If nobody answers in 5 minutes, it asks again. A message that fails to send is retried every minute. For `lens` and `covered`, Amazon Nova gives a second opinion (for example "Remove the cobweb").
-4. The duty page links to a **report** for the last 7 nights: how long fog lasted each night, and for each camera its blind time by cause, how often it went blind and how quickly someone answered.
+4. The dashboard has a **fog report** for the last 7 nights: how long fog lasted each night, and for each camera its blind time by cause, how often it went blind and how quickly someone answered.
 5. During the incident the phone uploads 10-second clips, starting just before the view went bad. When it clears, a cleaning job compares the video with the clear picture, measures how much haze was in the way, and removes it. It never pastes in pixels from the clear picture and never uses generative AI, so nobody can be erased or invented. Areas where nothing got through are striped as **not recoverable**. Each frame is labelled "ENHANCED - SEE ORIGINAL"; the originals are kept unchanged with SHA-256 fingerprints.
 
 ## Where AWS fits
@@ -59,7 +59,12 @@ docker build --platform linux/arm64 --provenance=false -t saaf-nazar:test backen
 .venv/bin/python tests/docker_check.py
 ```
 
-**Demo for judges:** the home page's "See the demo" button opens a view-only society with three cameras playing real recordings (credits in `web/demo-credits.txt`). `tools/demo.py` makes it through the real API: it adds lens mist to one camera and fog to another, so the clean video can be checked against the clear picture. Footage is deleted after 30 days like all footage, so run it again before judging: `eval "$(aws configure export-credentials --format env)"; .venv/bin/python tools/demo.py run parking.mov night.mov <ApiUrl>`.
+**Use it with your own cameras:** anything that can send a JPEG can be a camera. Add one on the dashboard; its link holds its `id` and `key`. Send the key as the `x-key` header.
+
+1. Once, on a clear day: `PUT /cameras/{id}/reference` with `{"picture": "<base64 JPEG>", "boxes": {"near": [x, y, w, h], "far": [x, y, w, h]}}`. The picture can be up to 640 pixels on each side, both even. Boxes are shares of it from 0 to 1: something close, something far.
+2. Then `POST /cameras/{id}/frames` with a JPEG as the body and `content-type: image/jpeg`. The reply has `view` (clear, lens, fog, covered or too_dark), `near` and `far` (how much is still visible), `state`, `incident`, and `next`: how many seconds to wait before the next frame.
+
+**Demo for judges:** the home page's "Look around the demo society" button opens a view-only society with three cameras playing real recordings (credits in `web/demo-credits.txt`). `tools/demo.py` makes it through the real API: it adds lens mist to one camera and fog to another, so the clean video can be checked against the clear picture. Footage is deleted after 30 days like all footage, so run it again before judging: `eval "$(aws configure export-credentials --format env)"; .venv/bin/python tools/demo.py run parking.mov night.mov <ApiUrl>`.
 
 Open http://localhost:8000 and create a society. On its dashboard, add a camera and open its camera link. Use "Use a video file" to play a clip as the camera, and tick "Demo speed". A phone's camera needs HTTPS, so for a real phone use the deployed version.
 
@@ -88,7 +93,7 @@ Needs the AWS CLI, the AWS SAM CLI and Docker running. Use Mumbai (`ap-south-1`)
 ## Limits, honestly
 
 - Frames sent to Nova may be processed outside India (only the global profile is available from Mumbai).
-- The camera page must stay open on a plugged-in phone; there is no live view, only frames and clips around incidents.
+- The camera page must stay open on a plugged-in phone; live video goes straight from that phone to the viewer and is never stored; only frames and clips around incidents are.
 - Cleaning handles the first 10 minutes of an incident and assumes the camera did not move.
 - Plain scenes (bare asphalt, blank walls) give too little detail to measure; most of the view is then marked not recoverable.
 - The clean video is an enhancement for a person to look at, not evidence. Always keep the original.

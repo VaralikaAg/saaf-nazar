@@ -37,22 +37,22 @@ function el(tag, props = {}, ...kids) {
   return node;
 }
 
+// Hindi order, the same in English, and why
 const TASKS = {
-  lens: ["शीशा पोंछें", "Wipe the lens"],
-  wipe_first: ["एक बार शीशा पोंछें। फिर भी सफ़ेद रहे, तो वहाँ जाकर खड़े हों", "Wipe once. If it stays white, go and stand there"],
-  fog: ["वहाँ जाकर खड़े हों", "Fog. Wiping will not help, go and stand there"],
-  covered: ["कैमरे से ढक्कन हटाएँ", "Uncover the camera"],
-  too_dark: ["लाइट जाँचें", "Too dark. Check the light"],
-  offline: ["बिजली और इंटरनेट जाँचें", "No picture. Check power and internet"],
-  unclear: ["कैमरा जाँचें", "View lost, cause unclear. Check this camera"],
-  cobweb: ["जाला हटाएँ", "Remove the cobweb"],
+  lens: ["कपड़े से शीशा पोंछें", "Wipe the lens", "The trouble is on the glass, not in the air. A cloth will fix it."],
+  wipe_first: ["एक बार शीशा पोंछें। फिर भी सफ़ेद रहे, तो वहाँ जाकर खड़े हों", "Wipe once. If it stays white, go and stand there", "It could be mist or fog, so try the cloth first."],
+  fog: ["वहाँ जाकर खड़े हों", "Go and stand there", "It’s fog. Wiping will not help."],
+  covered: ["कैमरे से ढक्कन हटाएँ", "Uncover the camera", "Something is in front of the lens."],
+  too_dark: ["लाइट जाँचें", "Check the light", "It’s too dark there to see anything."],
+  offline: ["बिजली और इंटरनेट जाँचें", "Check power and internet", "The camera has stopped sending pictures."],
+  unclear: ["कैमरा जाँचें", "Check this camera", "It can’t see, and we can’t tell why."],
+  cobweb: ["जाला हटाएँ", "Remove the cobweb", "There’s a web across the lens."],
 };
-const CAUSES = { clear: "Can see", new: "Not set up yet", lens: "Lens blocked", fog: "Fog", covered: "Covered", too_dark: "Too dark", offline: "No picture" };
-const CLOTH = '<svg viewBox="0 0 72 60" aria-hidden="true"><path d="M8 12q14-9 28-3t29-3q3 12-1 22t2 23q-15 7-29 2T9 55q-4-11 0-21T8 12z" fill="#ffb52e" stroke="#17222c" stroke-width="2"/><path d="M19 17q4 14-1 29M36 14q-4 16 1 33M53 14q4 13-1 30" fill="none" stroke="#17222c" stroke-width="1.5" opacity=".45"/></svg>';
+const CAUSES = { clear: "Can see", new: "Not set up yet", lens: "Lens needs a wipe", fog: "Fog", covered: "Covered", too_dark: "Too dark", offline: "No picture" };
+const ARROWS = '<svg viewBox="0 0 26 14" aria-hidden="true"><path d="M7 1 1 7l6 6M19 1l6 6-6 6"/></svg>';
 
-function wiper(box) { // box holds the hazy layer, then .top with the clean one
-  const range = el("input", { type: "range", min: 0, max: 100, value: 50, ariaLabel: "Wipe between clean and original" });
-  const cloth = el("div", { className: "cloth", innerHTML: CLOTH });
-  range.oninput = () => { box.classList.remove("hint"); box.style.setProperty("--at", range.value + "%"); };
-  box.append(range, cloth);
+function wiper(box) { // box holds the original, then .top with the clean one
+  const range = el("input", { type: "range", min: 0, max: 100, value: 50, ariaLabel: "Compare original and clean video" });
+  range.oninput = () => box.style.setProperty("--at", range.value + "%");
+  box.append(range, el("div", { className: "cut", innerHTML: ARROWS }));
 }

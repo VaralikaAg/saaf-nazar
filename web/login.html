@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Mukta:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<title>Log in - Saaf Nazar</title></head>
+<body class="home door">
+<main>
+<a class="brand" href="index.html"><span lang="hi">साफ़ नज़र</span> Saaf Nazar</a>
+<form id="login">
+<h1>Who’s on tonight?</h1>
+<label>Society name <input id="login-site" required maxlength="60" autocomplete="organization"></label>
+<label>Password <input id="login-password" type="password" required autocomplete="current-password"></label>
+<button class="maroon">Log in</button>
+<p class="error" role="alert"></p>
+<p>New here? <a href="#create">Create a society</a></p>
+</form>
+<form id="create" hidden>
+<h1>Set up your society</h1>
+<label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
+<label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
+<button class="maroon">Create society</button>
+<p class="error" role="alert"></p>
+<p>Already have one? <a href="#login">Log in</a></p>
+</form>
+<p>Just looking? <a href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">Look around the demo society</a></p>
+</main>
+<div class="scene" aria-hidden="true"></div>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+"use strict";
+async function enter(e, path, body) {
+  e.preventDefault();
+  const form = e.target, button = form.querySelector("button"), error = form.querySelector(".error");
+  error.textContent = ""; button.disabled = true;
+  try { session(await ask("POST", path, "", body)); location.href = "site.html"; }
+  catch (err) { error.textContent = err.message; button.disabled = false; }
+}
+$("login").onsubmit = (e) => enter(e, "/login", { site: $("login-site").value, password: $("login-password").value });
+$("create").onsubmit = (e) => enter(e, "/sites", { name: $("new-site").value, password: $("new-password").value });
+(window.onhashchange = () => {
+  const making = location.hash === "#create";
+  $("create").hidden = !making; $("login").hidden = making;
+  document.title = `${making ? "Create a society" : "Log in"} - Saaf Nazar`;
+  $(making ? "new-site" : "login-site").focus();
+})();
+</script>
+</body></html>
