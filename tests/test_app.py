@@ -257,6 +257,7 @@ def test_bad_input():
     code, out = call("PUT", f"/cameras/{cam['id']}/reference", cam["key"], {"picture": plain, "boxes": {"near": NEAR, "far": FAR}})
     assert code == 400 and "too plain" in out["error"]
     assert call("POST", "/cameras", "admin", b"[1]")[0] == 400
+    assert app.api({"requestContext": {"http": {"method": "OPTIONS"}}, "rawPath": "/cameras", "headers": {}}, None)["statusCode"] == 204
     assert call("POST", "/cameras", "admin", b"[" * 200_000)[0] == 400
     huge = jpeg(np.zeros((6000, 6000, 3), np.uint8))
     assert call("POST", f"/cameras/{cam['id']}/frames", cam["key"], huge, "image/jpeg")[0] == 400

@@ -427,6 +427,8 @@ ROUTES = [
 
 def api(event, _context):
     method, path = event["requestContext"]["http"]["method"], event["rawPath"]
+    if method == "OPTIONS":  # the browser's permission check; API Gateway adds the CORS headers, it only needs a 2xx
+        return {"statusCode": 204}
     body = event.get("body") or ""
     body = base64.b64decode(body) if event.get("isBase64Encoded") else body.encode()
     req = {"key": event["headers"].get("x-key"), "body": body, "json": {}}
