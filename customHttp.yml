@@ -1,0 +1,6 @@
+# Amplify's default shows returning visitors last time's page first; after a push that mixes old and new files.
+customHeaders:
+  - pattern: '**/*'
+    headers:
+      - key: Cache-Control
+        value: public, max-age=0, s-maxage=31536000, must-revalidate
