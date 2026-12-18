@@ -11,8 +11,6 @@
 <div class="wipe hint" id="hero"></div>
 <p class="soft sides"><span>Clean view</span><span>Misted view</span></p>
 
-<p class="actions"><a class="button" href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">See the demo</a> <span class="soft">Three cameras from real recordings, no login needed. The mist and fog on two of them are added, so you can check the clean video against the clear picture. <a href="demo-credits.txt">Footage credits</a></span></p>
-
 <p class="actions" id="signed" hidden><a class="button" href="site.html">Open your dashboard</a></p>
 
 <div class="two" id="enter">
@@ -23,14 +21,21 @@
 <button>Log in</button>
 <p class="error" id="login-error" role="alert"></p>
 </form>
+<div>
+<h2>Just looking?</h2>
+<p>Open a demo society: three cameras playing real recordings, two of them misted or fogged, with their clean videos. No login.</p>
+<p><a class="button" href="site.html#site=demo-society&amp;token=bfa680f0f4c56c676dfd2f5779c89af637cafaa5">See the demo</a> <a class="soft" href="demo-credits.txt">Footage credits</a></p>
+<details>
+<summary>Create a new society</summary>
 <form id="create">
-<h2>New society</h2>
 <label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
 <label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
 <label>Admin key, from whoever runs Saaf Nazar <input id="admin" type="password" required autocomplete="off"></label>
 <button class="quiet">Create society</button>
 <p class="error" id="create-error" role="alert"></p>
 </form>
+</details>
+</div>
 </div>
 
 <h2>How it works</h2>

@@ -23,32 +23,39 @@ function job(i) {
 }
 
 // --- cameras ---
-function copy(button, text) {
-  navigator.clipboard.writeText(text).then(() => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy camera link"; }, 2000); },
+const cameraLink = (c) => `${here}camera.html#id=${c.id}&key=${c.key}`;
+const whatsapp = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+function copy(button, text, label) {
+  navigator.clipboard.writeText(text).then(() => { button.textContent = "Copied"; setTimeout(() => { button.textContent = label; }, 2000); },
     () => prompt("Copy this link:", text));
 }
 function cameraCard(c) {
   const picture = c.picture ? el("img", { src: c.picture, alt: `Last picture from ${c.name}` }) : el("div", { className: "empty", textContent: "No picture yet" });
-  const live = el("button", { textContent: "Live view", onclick: () => openLive([c]) });
-  const buttons = el("div", { className: "actions" }, c.state !== "new" && live);
-  if (data.owner) {
-    const link = `${here}camera.html#id=${c.id}&key=${c.key}`;
-    const share = el("button", { className: "quiet", textContent: "Copy camera link" });
-    share.onclick = () => copy(share, link);
-    const remove = el("button", { className: "quiet danger", textContent: "Remove" });
-    remove.onclick = async () => {
-      if (!confirm(`Remove ${c.name}? Its camera link stops working. Its past videos stay until they expire.`)) return;
-      remove.disabled = true;
-      try { await ask("DELETE", `/cameras/${c.id}`, TOKEN); await load(); } catch (e) { remove.disabled = false; $("error").textContent = e.message; }
-    };
-    buttons.append(share, remove);
-  }
+  const fresh = c.state === "new";
   return el("li", { className: "card" }, picture,
     el("div", { className: "card-body" },
       el("strong", { textContent: c.name }),
-      el("span", { className: c.state === "clear" ? "ok" : c.state === "new" ? "soft" : "bad", textContent: CAUSES[c.state] }),
-      el("span", { className: "soft", textContent: c.state === "new" ? "Open the camera link on a phone to start" : c.seen ? `Last picture ${ago(c.seen)}` : "" }),
-      buttons));
+      el("span", { className: c.state === "clear" ? "ok" : fresh ? "soft" : "bad", textContent: fresh ? "Not set up yet" : CAUSES[c.state] }),
+      el("span", { className: "soft", textContent: fresh ? (data.owner ? "Finish it in Set up cameras" : "") : c.seen ? `Last picture ${ago(c.seen)}` : "" }),
+      el("div", { className: "actions" }, fresh
+        ? data.owner && el("button", { className: "quiet", textContent: "Set it up", onclick: () => tab("setup") })
+        : el("button", { textContent: "Live view", onclick: () => openLive([c]) }))));
+}
+function setupRow(c) {
+  const link = cameraLink(c);
+  const copyButton = el("button", { className: "quiet", textContent: "Copy link" });
+  copyButton.onclick = () => copy(copyButton, link, "Copy link");
+  const remove = el("button", { className: "quiet danger", textContent: "Remove" });
+  remove.onclick = async () => {
+    if (!confirm(`Remove ${c.name}? Its link stops working. Its past videos stay until they expire.`)) return;
+    remove.disabled = true;
+    try { await ask("DELETE", `/cameras/${c.id}`, TOKEN); await load(); } catch (e) { remove.disabled = false; $("error").textContent = e.message; }
+  };
+  return el("li", { id: `setup-${c.id}` }, el("strong", { textContent: c.name }),
+    el("span", { className: c.state === "new" ? "bad" : "ok", textContent: c.state === "new" ? "Waiting for its phone" : "Working" }),
+    el("span", { className: "end actions" },
+      el("a", { className: "button", href: whatsapp(`Saaf Nazar camera "${c.name}". Open this on the phone that will watch: ${link}`), target: "_blank", rel: "noopener", textContent: "Send on WhatsApp" }),
+      copyButton, remove));
 }
 
 // --- live view: each camera shown sends a picture every 2 seconds while this is open ---
@@ -80,11 +87,14 @@ const VIDEO = { working: "Making the clean video", failed: "Could not be enhance
 function videoCard(i) {
   const ready = i.video === "ready" || i.video === "failed";
   const picture = i.photo ? el("img", { src: i.photo, alt: "" }) : el("div", { className: "empty", textContent: CAUSES[i.cause] });
+  const status = !i.closed ? ["bad", `Still blind after ${lasted(i)}. Video comes after.`]
+    : i.video === "ready" ? ["ok", `Watch. ${i.recovered}% recovered`]
+    : i.video === "failed" ? ["soft", "See the original clips"] : ["soft", VIDEO[i.video] || "Waiting for the video"];
   const card = el(ready ? "button" : "div", { className: "card video-card" }, picture,
     el("div", { className: "card-body" },
       el("strong", { textContent: i.name }),
-      el("span", { textContent: `${clock(i.opened)}, blind ${lasted(i)}` }),
-      el("span", { className: i.video === "ready" ? "ok" : "soft", textContent: i.video === "ready" ? `Watch. ${i.recovered}% recovered` : i.video === "failed" ? "See the originals" : VIDEO[i.video] || "Waiting for the video" })));
+      el("span", { textContent: `${CAUSES[i.cause]}. ${clock(i.opened)}${i.closed ? `, blind ${lasted(i)}` : ""}` }),
+      el("span", { className: status[0], textContent: status[1] })));
   if (ready) card.onclick = () => openPlayer(i);
   return el("li", {}, card);
 }
@@ -136,38 +146,33 @@ document.querySelectorAll("#player [data-mode]").forEach((b) => { b.onclick = ()
 $("player").onclose = () => { playing = null; $("stage").replaceChildren(); };
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
 
-function row(i) {
-  const li = el("li", {}, el("strong", { textContent: i.name }), el("span", { textContent: CAUSES[i.cause] }),
-    el("span", { className: "soft", textContent: `${clock(i.opened)}, ${i.closed ? lasted(i) : `still blind after ${lasted(i)}`}` }));
-  const end = i.video === "ready" || i.video === "failed"
-    ? el("button", { className: "quiet", textContent: i.video === "ready" ? "Watch video" : "See originals", onclick: () => openPlayer(i) })
-    : el("span", { className: "soft", textContent: i.closed ? VIDEO[i.video] || "Waiting for the video" : "" });
-  end.classList.add("end"); li.append(end);
-  return li;
-}
-
+const ROLE = { owner: "Admin", act: "Guard", view: "View only" };
 function render() {
   $("name").textContent = data.name || data.site.replaceAll("-", " ");
+  $("role").textContent = ROLE[data.owner ? "owner" : data.can_act ? "act" : "view"];
+  $("demo-note").hidden = data.site !== "demo-society";
+  document.querySelectorAll("[data-owner]").forEach((t) => { t.hidden = !data.owner; });
   const sig = JSON.stringify([$("only").value, data.owner, data.cameras.map((c) => [c.id, c.state, c.name, c.seen && ago(c.seen)]), data.incidents.map((i) => [i.id, i.action, i.acked, i.closed, i.video]), Math.floor(Date.now() / 60000)]);
   if (sig === drawn) return; // do not redraw under someone's finger
   drawn = sig;
   const now = data.incidents.filter((i) => !i.closed), all = data.cameras.filter((c) => c.state !== "new").length;
+  $("now-count").hidden = !now.length; $("now-count").textContent = now.length;
   $("jobs").replaceChildren(...now.map(job), ...(now.length ? [] : [el("p", { className: "all-clear", textContent: all ? `${all === 1 ? "The camera" : `All ${all} cameras`} can see. Nothing to do.` : "No camera is watching yet." })]));
-  $("cameras").replaceChildren(...data.cameras.map(cameraCard), ...(data.cameras.length ? [] : [el("li", { className: "soft", textContent: data.owner ? "Add your first camera below." : "No cameras yet." })]));
+  $("cameras").replaceChildren(...data.cameras.map(cameraCard), ...(data.cameras.length ? [] : [el("li", { className: "soft", textContent: data.owner ? "No cameras yet. Add one in Set up cameras." : "No cameras yet." })]));
   const pick = $("only").value, mine = data.incidents.filter((i) => !pick || i.camera === pick);
   $("only").replaceChildren(el("option", { value: "", textContent: "All cameras" }),
     ...[...new Map(data.incidents.map((i) => [i.camera, i.name]).concat(data.cameras.map((c) => [c.id, c.name])))].map(([id, name]) => el("option", { value: id, textContent: name, selected: id === pick })));
-  $("live-all").hidden = data.cameras.filter((c) => c.state !== "new").length < 2;
-  const videos = mine.filter((i) => i.closed && i.video !== "none");
-  $("videos").replaceChildren(...videos.map(videoCard), ...(videos.length ? [] : [el("li", { className: "soft", textContent: "No videos in the last 7 days." })]));
-  $("incidents").replaceChildren(...(mine.length ? mine.map(row) : [el("li", { className: "soft", textContent: "None in the last 7 days." })]));
-  $("add-camera").hidden = $("share").hidden = !data.owner;
+  $("live-all").hidden = all < 2;
+  $("videos").replaceChildren(...mine.map(videoCard), ...(mine.length ? [] : [el("li", { className: "soft", textContent: "Nothing in the last 7 days. Every camera could see." })]));
   if (data.owner) {
-    $("duty-link").value = `${here}site.html#site=${data.site}&token=${data.duty_token}`;
-    $("view-link").value = `${here}site.html#site=${data.site}&token=${data.view_token}`;
+    $("setup").replaceChildren(...data.cameras.map(setupRow), ...(data.cameras.length ? [] : [el("li", { className: "soft", textContent: "None yet." })]));
+    for (const [who, token, words] of [["duty", data.duty_token, "Saaf Nazar alerts for the guard on duty"], ["view", data.view_token, "Saaf Nazar cameras, to look at"]]) {
+      $(`${who}-link`).value = `${here}site.html#site=${data.site}&token=${token}`;
+      $(`${who}-wa`).href = whatsapp(`${words}: ${$(`${who}-link`).value}`);
+    }
   }
   const first = wanted && data.incidents.find((x) => x.id === wanted && (x.video === "ready" || x.video === "failed"));
-  if (first) { wanted = null; openPlayer(first); } // opened from the "video ready" message
+  if (first) { wanted = null; tab("videos"); openPlayer(first); } // opened from the "video ready" message
 }
 async function load() {
   try { data = await ask("GET", `/sites/${encodeURIComponent(SITE)}`, TOKEN); $("error").textContent = ""; render(); }
@@ -178,11 +183,22 @@ async function load() {
 }
 
 $("only").onchange = render;
+function tab(name) {
+  if (name !== "now" && name !== "videos" && !data?.owner) name = "now";
+  document.querySelectorAll("[data-tab]").forEach((t) => t.setAttribute("aria-selected", t.dataset.tab === name));
+  document.querySelectorAll("[role=tabpanel]").forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
+  sessionStorage.setItem("saaf-tab", name);
+}
+document.querySelectorAll("[data-tab]").forEach((t) => { t.onclick = () => tab(t.dataset.tab); });
 $("add-camera").onsubmit = async (e) => {
   e.preventDefault();
-  const button = e.submitter; button.disabled = true;
-  try { await ask("POST", "/cameras", TOKEN, { site: SITE, name: $("camera-name").value }); $("camera-name").value = ""; await load(); }
-  catch (err) { $("error").textContent = err.message; }
+  const button = e.submitter, name = $("camera-name").value; button.disabled = true;
+  try {
+    const made = await ask("POST", "/cameras", TOKEN, { site: SITE, name });
+    $("camera-name").value = ""; await load();
+    $("added").textContent = `${name} added. Now send its link to the phone that will watch.`;
+    $(`setup-${made.id}`)?.classList.add("fresh");
+  } catch (err) { $("error").textContent = err.message; }
   button.disabled = false;
 };
 document.querySelectorAll("[data-copy]").forEach((b) => { b.onclick = () => navigator.clipboard.writeText($(b.dataset.copy).value).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 2000); }); });
@@ -190,4 +206,4 @@ $("logout").hidden = !login || !!params.get("site");
 $("logout").onclick = () => { session(null); location.href = "index.html"; };
 
 if (!SITE || !TOKEN) location.href = "index.html";
-else { $("report").href = `report.html#site=${SITE}&token=${TOKEN}`; load(); setInterval(() => { if (!document.hidden && !playing) load(); }, 5000); }
+else { $("report").href = `report.html#site=${SITE}&token=${TOKEN}`; load().then(() => tab(sessionStorage.getItem("saaf-tab") || "now")); setInterval(() => { if (!document.hidden && !playing) load(); }, 5000); }

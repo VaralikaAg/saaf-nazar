@@ -4,31 +4,56 @@
 <title>Dashboard - Saaf Nazar</title></head>
 <body>
 <header><a class="brand" href="index.html">साफ़ नज़र <span class="soft">Saaf Nazar</span></a>
-<nav class="nav"><span id="name"></span><a id="report">Report</a><button id="logout" class="link" hidden>Log out</button></nav></header>
+<nav class="nav"><span id="name"></span><span id="role" class="badge"></span><button id="logout" class="link" hidden>Log out</button></nav></header>
 <main>
-<div id="jobs" aria-live="polite"></div>
+<p class="note" id="demo-note" hidden>This is a demo society. Its cameras play real recordings; lens mist was added to "Parking, east" and fog to "Parking, west". Open <strong>Videos</strong> to compare each clean video with the original.</p>
+<nav class="tabs" role="tablist" aria-label="Dashboard">
+<button role="tab" data-tab="now">Now <span class="count" id="now-count" hidden></span></button>
+<button role="tab" data-tab="videos">Videos</button>
+<button role="tab" data-tab="setup" data-owner hidden>Set up cameras</button>
+<button role="tab" data-tab="people" data-owner hidden>Guard links</button>
+<a id="report" class="tab-link">Fog report</a>
+</nav>
 <p class="error" id="error" role="alert"></p>
 
-<div class="heading"><h2>Cameras</h2><button id="live-all" class="quiet" hidden>Watch all live</button></div>
+<section id="tab-now" role="tabpanel">
+<div id="jobs" aria-live="polite"></div>
+<div class="heading"><h2>What each camera sees</h2><button id="live-all" class="quiet" hidden>Watch all live</button></div>
 <ul class="cards" id="cameras"></ul>
-<form id="add-camera" class="inline" hidden>
-<label>Add a camera <input id="camera-name" required maxlength="60" placeholder="Gate 2" autocomplete="off"></label>
-<button>Add</button>
-</form>
+</section>
 
-<div class="heading"><h2>Videos</h2><label class="show">Show <select id="only"></select></label></div>
-<p class="soft">After a camera can see again, its clean video appears here. Tap one to watch it next to the original.</p>
+<section id="tab-videos" role="tabpanel" hidden>
+<div class="heading"><h2>Every time a camera could not see</h2><label class="show">Camera <select id="only"></select></label></div>
+<p class="soft">Last 7 days, newest first. Tap one to watch its clean video next to the original.</p>
 <ul class="cards" id="videos"></ul>
+</section>
 
-<details id="share" hidden><summary>Links to share</summary>
-<p>For the guard on duty. Anyone with it can answer alerts, but cannot add or remove cameras:</p>
-<p class="copy-row"><input id="duty-link" readonly aria-label="Guard link"><button class="quiet" data-copy="duty-link">Copy</button></p>
-<p>For people who should only look:</p>
-<p class="copy-row"><input id="view-link" readonly aria-label="View-only link"><button class="quiet" data-copy="view-link">Copy</button></p>
-</details>
+<section id="tab-setup" role="tabpanel" hidden>
+<h2>Add a camera in 3 steps</h2>
+<ol class="steps">
+<li><strong>Name it</strong> below, for example "Gate 2".</li>
+<li><strong>Send its link to the phone</strong> that will be the camera, with WhatsApp or by copying it.</li>
+<li><strong>On that phone</strong>, open the link, fix the phone in place, take one clear picture and tap something near and something far.</li>
+</ol>
+<form id="add-camera" class="inline">
+<label>Camera name <input id="camera-name" required maxlength="60" placeholder="Gate 2" autocomplete="off"></label>
+<button>Add camera</button>
+</form>
+<p class="ok" id="added" role="status"></p>
+<h2>Your cameras</h2>
+<ul class="rows" id="setup"></ul>
+</section>
 
-<h2>All times a camera could not see</h2>
-<ul class="rows" id="incidents"></ul>
+<section id="tab-people" role="tabpanel" hidden>
+<h2>Links for other people</h2>
+<p>Your society name and password can do everything. Give other people one of these links instead. No password needed.</p>
+<h3>For the guard on duty</h3>
+<p class="soft">Sees alerts and can press "I'm on it". Cannot add or remove cameras.</p>
+<p class="copy-row"><input id="duty-link" readonly aria-label="Guard link"><button class="quiet" data-copy="duty-link">Copy</button><a class="button quiet" id="duty-wa" target="_blank" rel="noopener">WhatsApp</a></p>
+<h3>For people who only watch</h3>
+<p class="soft">Committee members, residents. Can look at cameras and videos, nothing else.</p>
+<p class="copy-row"><input id="view-link" readonly aria-label="View-only link"><button class="quiet" data-copy="view-link">Copy</button><a class="button quiet" id="view-wa" target="_blank" rel="noopener">WhatsApp</a></p>
+</section>
 </main>
 
 <dialog id="player" aria-labelledby="player-title">
