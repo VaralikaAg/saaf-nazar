@@ -61,7 +61,7 @@ docker build --platform linux/arm64 --provenance=false -t saaf-nazar:test backen
 
 **Demo for judges:** the home page's "See the demo" button opens a view-only society with three cameras playing real recordings (credits in `web/demo-credits.txt`). `tools/demo.py` makes it through the real API: it adds lens mist to one camera and fog to another, so the clean video can be checked against the clear picture. Footage is deleted after 7 days like all footage, so run it again before judging: `eval "$(aws configure export-credentials --format env)"; .venv/bin/python tools/demo.py run parking.mov night.mov <ApiUrl>`.
 
-Open http://localhost:8000 and create a society with the admin key `local`. On its dashboard, add a camera and open its camera link. Use "Use a video file" to play a clip as the camera, and tick "Demo speed". A phone's camera needs HTTPS, so for a real phone use the deployed version.
+Open http://localhost:8000 and create a society. On its dashboard, add a camera and open its camera link. Use "Use a video file" to play a clip as the camera, and tick "Demo speed". A phone's camera needs HTTPS, so for a real phone use the deployed version.
 
 ## Deploy to AWS
 
@@ -83,7 +83,7 @@ Needs the AWS CLI, the AWS SAM CLI and Docker running. Use Mumbai (`ap-south-1`)
    Answer: region `ap-south-1`, your email, the Telegram chat ID, leave SiteUrl empty for now. Answer `y` when it says `ApiFunction has no authentication`: our code checks a key on every request. Confirm both emails SNS sends you (alerts and system errors). Note the `ApiUrl` output.
 5. **Pages:** in Amplify Hosting, connect the GitHub repo (it reads [amplify.yml](amplify.yml) by itself), and add the environment variable `API_URL` with the `ApiUrl` value.
 6. Run `sam deploy --guided` again with `SiteUrl` set to the Amplify address, so Telegram messages get an "Open" button.
-7. Create each society on the home page with the admin key. Each society then logs in with its own name and password, and adds and removes its own cameras. Read the admin key back when you need it: `aws ssm get-parameter --region ap-south-1 --name /saaf-nazar/admin-key --with-decryption --query Parameter.Value --output text`
+7. Anyone can create a society on the home page (up to 8 cameras each). Each society then logs in with its own name and password, and adds and removes its own cameras. Read the admin key back when you need it: `aws ssm get-parameter --region ap-south-1 --name /saaf-nazar/admin-key --with-decryption --query Parameter.Value --output text`
 
 ## Limits, honestly
 

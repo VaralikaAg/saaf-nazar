@@ -29,7 +29,6 @@
 <form id="create" hidden>
 <label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
 <label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
-<label>Admin key, from whoever runs Saaf Nazar <input id="admin" type="password" required autocomplete="off"></label>
 <button>Create society</button>
 <p class="error" id="create-error" role="alert"></p>
 <p class="soft">Already have one? <button type="button" class="link" data-auth="login">Log in</button></p>
@@ -71,6 +70,6 @@ function auth(which) {
   $(which === "login" ? "login-site" : "new-site").focus();
 }
 document.querySelectorAll("[data-auth]").forEach((b) => { b.onclick = () => auth(b.dataset.auth); });
-$("create").onsubmit = (e) => enter(e, $("create"), "/sites", $("admin").value, { name: $("new-site").value, password: $("new-password").value });
+$("create").onsubmit = (e) => enter(e, $("create"), "/sites", "", { name: $("new-site").value, password: $("new-password").value });
 </script>
 </body></html>

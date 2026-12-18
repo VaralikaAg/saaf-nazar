@@ -39,6 +39,7 @@ CALL_S, CALL_WAIT_MS, MAX_CALLS, MAX_SDP = 120, 60_000, 6, 20_000  # live video 
 PENDING_MS = 50_000  # longer than api (25 s) or tick (50 s) may run, so nobody else is still sending it
 KEEP_S = 7 * 86400
 MAX_FAILS, FAIL_MS = 10, 15 * 60_000
+MAX_CAMERAS = 8  # sign-up is open, so this caps what one society can cost
 MAX_FRAME, MAX_CLIP = 1_000_000, 10_000_000
 MAX_VIDEO_CLIPS = 60  # shortcut: cleans the first 10 minutes only, split across Lambdas for longer incidents
 CAUSES = ("condensation", "droplets", "dirt", "cobweb", "covered", "fog", "object_in_front", "unsure")
@@ -247,8 +248,7 @@ def signed_in(site, name):
 
 
 def create_site(req):
-    if not allowed(req["key"], secret("admin-key")):
-        raise Refused(403, "Wrong admin key.")
+    """Open sign-up: anyone can create a society. Cost is bounded per society by MAX_CAMERAS."""
     name = str(req["json"].get("name", "")).strip()[:60]
     password, site = str(req["json"].get("password", "")), slug(name)
     if not site:
@@ -289,6 +289,8 @@ def create_camera(req):
     name = str(req["json"].get("name", "")).strip()[:60]
     if not site or not name:
         raise Refused(400, "Give a site name and a camera name.")
+    if len(children(site, "CAM#")) >= MAX_CAMERAS:
+        raise Refused(409, f"A society can have up to {MAX_CAMERAS} cameras. Remove one first.")
     cam_id = f"{site}-{os.urandom(4).hex()}"
     table.put_item(Item=camera_key(cam_id) | {"id": cam_id, "name": name, "state": "new", "rev": 0})
     return {"id": cam_id, "key": token("camera", cam_id), "site": site,

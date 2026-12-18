@@ -298,7 +298,6 @@ def test_society_login_and_dashboard():
     code, me = call("POST", "/sites", "admin", {"name": "Rose Court", "password": "fog-season-1"})
     assert code == 200 and me["site"] == "rose-court"
     assert call("POST", "/sites", "admin", {"name": "Rose Court", "password": "another-one"})[0] == 409
-    assert call("POST", "/sites", "wrong", {"name": "Lily", "password": "fog-season-1"})[0] == 403
     assert call("POST", "/sites", "admin", {"name": "Lily", "password": "short"})[0] == 400
     assert call("POST", "/login", body={"site": "Rose Court", "password": "nope-nope"})[0] == 403
     assert call("POST", "/login", body={"site": "Nowhere", "password": "fog-season-1"})[0] == 403
@@ -369,3 +368,11 @@ def test_password_guessing_is_stopped():
     for _ in range(app.MAX_FAILS):
         assert call("POST", "/login", "", {"site": "guess-me", "password": "wrong-password"})[0] == 403
     assert call("POST", "/login", "", {"site": "guess-me", "password": "right-password"})[0] == 429  # even the right one waits
+
+
+def test_open_sign_up_and_camera_cap():
+    code, out = call("POST", "/sites", "", {"name": "Open Door", "password": "open-door-1"})
+    assert code == 200 and out["site"] == "open-door"
+    for n in range(app.MAX_CAMERAS):
+        assert call("POST", "/cameras", out["token"], {"site": "open-door", "name": f"Gate {n}"})[0] == 200
+    assert call("POST", "/cameras", out["token"], {"site": "open-door", "name": "One more"})[0] == 409
