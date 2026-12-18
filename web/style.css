@@ -25,8 +25,8 @@ button.link { background: none; color: inherit; min-height: 2.75rem; padding: 0;
 button:hover, .button:hover { filter: brightness(0.92); } button.maroon:hover, .button.maroon:hover, button.quiet:hover, .button.quiet:hover { filter: brightness(1.2); }
 button:disabled { opacity: 0.75; cursor: default; }
 label { display: block; font-weight: 500; margin-bottom: 1.1rem; }
-input:not([type]), input[type="password"], select { font: inherit; font-weight: 500; min-height: 3.25rem; padding: 0.5rem 1rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); color: inherit; }
-input:not([type]), input[type="password"] { display: block; width: 100%; margin-top: 0.5rem; }
+input:not([type]), input[type="password"], input[type="text"], select { font: inherit; font-weight: 500; min-height: 3.25rem; padding: 0.5rem 1rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); color: inherit; }
+input:not([type]), input[type="password"], input[type="text"] { display: block; width: 100%; margin-top: 0.5rem; }
 input[type="checkbox"] { width: 1.3rem; height: 1.3rem; accent-color: var(--maroon); vertical-align: -0.2rem; margin-right: 0.6rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1rem 0; }
 .error { color: var(--rose-ink); font-weight: 600; margin: 0; } .error:not(:empty) { margin: 0 0 1rem; }
@@ -182,7 +182,7 @@ footer { position: relative; background: var(--panel); color: #fff; overflow: hi
 
 /* Log in */
 .door { display: grid; min-height: 100svh; grid-template-columns: minmax(0, 1fr); } .door main { padding: 1.5rem 3rem; display: flex; flex-direction: column; max-width: 36rem; width: 100%; }
-.door form { margin: auto 0; padding: 2.5rem 0; } .door h1 { font-size: clamp(2.4rem, 5vw, 3.75rem); line-height: 1; margin-bottom: 2rem; } .door button { width: 100%; min-height: 3.5rem; font-size: 1.06rem; } .door input { background: #fff; } .door form p { margin: 1rem 0 0; } .door .error { color: #b3122f; }
+.door form { margin: auto 0; padding: 2.5rem 0; } .door h1 { font-size: clamp(2.4rem, 5vw, 3.75rem); line-height: 1; margin-bottom: 2rem; } .door button { width: 100%; min-height: 3.5rem; font-size: 1.06rem; } .door input { background: #fff; } .door .tick { display: flex; align-items: center; min-height: 2.75rem; margin: -0.5rem 0 0.75rem; cursor: pointer; } .door form p { margin: 1rem 0 0; } .door .error { color: #b3122f; }
 .scene { display: none; background: url(img/hero.jpg) 78% 50% / cover; } @media (min-width: 60rem) { .door { grid-template-columns: minmax(30rem, 2fr) 3fr; } .scene { display: block; } }
 
 @media (max-width: 51rem) {

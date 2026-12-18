@@ -9,6 +9,7 @@
 <h1>Who’s on tonight?</h1>
 <label>Society name <input id="login-site" required maxlength="60" autocomplete="organization"></label>
 <label>Password <input id="login-password" type="password" required autocomplete="current-password"></label>
+<label class="tick"><input type="checkbox" data-show>Show password</label>
 <button class="maroon">Log in</button>
 <p class="error" role="alert"></p>
 <p>New here? <a href="#create">Create a society</a></p>
@@ -17,6 +18,8 @@
 <h1>Set up your society</h1>
 <label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
 <label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
+<label>Same password again <input id="new-again" type="password" required autocomplete="new-password"></label>
+<label class="tick"><input type="checkbox" data-show>Show password</label>
 <button class="maroon">Create society</button>
 <p class="error" role="alert"></p>
 <p>Already have one? <a href="#login">Log in</a></p>
@@ -35,6 +38,10 @@ async function enter(e, path, body) {
   catch (err) { error.textContent = err.message; button.disabled = false; }
 }
 $("login").onsubmit = (e) => enter(e, "/login", { site: $("login-site").value, password: $("login-password").value });
+document.querySelectorAll("[data-show]").forEach((tick) => {
+  tick.onchange = () => tick.form.querySelectorAll("[id*=password], #new-again").forEach((i) => { i.type = tick.checked ? "text" : "password"; });
+});
+$("new-password").oninput = $("new-again").oninput = () => $("new-again").setCustomValidity($("new-again").value === $("new-password").value ? "" : "The two passwords don’t match.");
 $("create").onsubmit = (e) => enter(e, "/sites", { name: $("new-site").value, password: $("new-password").value });
 (window.onhashchange = () => {
   const making = location.hash === "#create";

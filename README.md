@@ -59,7 +59,7 @@ docker build --platform linux/arm64 --provenance=false -t saaf-nazar:test backen
 .venv/bin/python tests/docker_check.py
 ```
 
-**Use it with your own cameras:** anything that can send a JPEG can be a camera. Add one on the dashboard; its link holds its `id` and `key`. Send the key as the `x-key` header.
+**Connecting other cameras (not tested yet):** today Saaf Nazar is built for and tested on phones only, not on real CCTV hardware. The phone page uses the plain web requests below, so a camera or recorder that can send a JPEG should be able to do the same. That is the next step. Add one on the dashboard; its link holds its `id` and `key`. Send the key as the `x-key` header.
 
 1. Once, on a clear day: `PUT /cameras/{id}/reference` with `{"picture": "<base64 JPEG>", "boxes": {"near": [x, y, w, h], "far": [x, y, w, h]}}`. The picture can be up to 640 pixels on each side, both even. Boxes are shares of it from 0 to 1: something close, something far.
 2. Then `POST /cameras/{id}/frames` with a JPEG as the body and `content-type: image/jpeg`. The reply has `view` (clear, lens, fog, covered or too_dark), `near` and `far` (how much is still visible), `state`, `incident`, and `next`: how many seconds to wait before the next frame.
