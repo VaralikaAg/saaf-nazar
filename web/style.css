@@ -182,7 +182,10 @@ footer { position: relative; background: var(--panel); color: #fff; overflow: hi
 
 /* Log in */
 .door { display: grid; min-height: 100svh; grid-template-columns: minmax(0, 1fr); } .door main { padding: 1.5rem 3rem; display: flex; flex-direction: column; max-width: 36rem; width: 100%; }
-.door form { margin: auto 0; padding: 2.5rem 0; } .door h1 { font-size: clamp(2.4rem, 5vw, 3.75rem); line-height: 1; margin-bottom: 2rem; } .door button { width: 100%; min-height: 3.5rem; font-size: 1.06rem; } .door input { background: #fff; } .door .tick { display: flex; align-items: center; min-height: 2.75rem; margin: -0.5rem 0 0.75rem; cursor: pointer; } .door form p { margin: 1rem 0 0; } .door .error { color: #b3122f; }
+.door form { margin: auto 0; padding: 2.5rem 0; } .door h1 { font-size: clamp(2.4rem, 5vw, 3.75rem); line-height: 1; margin-bottom: 2rem; } .door button { width: 100%; min-height: 3.5rem; font-size: 1.06rem; } .door input { background: #fff; } .door label { margin-bottom: 0; } .door label:has(input) { margin-bottom: 1.1rem; }
+.secret { position: relative; display: block; } .door .secret input { padding-right: 5rem; }
+.door .peek { position: absolute; right: 0.3rem; bottom: 0.3rem; width: auto; min-height: 2.65rem; padding: 0 0.9rem; background: none; color: var(--maroon); font-size: 1rem; } .door .peek:hover { background: #f1eef2; filter: none; }
+.door .tip { margin: 0.4rem 0 1.1rem; color: #4d4752; font-size: 0.95rem; } .door .tip.good { color: #14683f; font-weight: 600; } .door .tip.wrong { color: #b3122f; font-weight: 600; } #login .secret { margin-bottom: 1.4rem; } .door form p { margin: 1rem 0 0; } .door .error { color: #b3122f; }
 .scene { display: none; background: url(img/hero.jpg) 78% 50% / cover; } @media (min-width: 60rem) { .door { grid-template-columns: minmax(30rem, 2fr) 3fr; } .scene { display: block; } }
 
 @media (max-width: 51rem) {

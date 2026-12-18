@@ -8,8 +8,8 @@
 <form id="login">
 <h1>Who’s on tonight?</h1>
 <label>Society name <input id="login-site" required maxlength="60" autocomplete="organization"></label>
-<label>Password <input id="login-password" type="password" required autocomplete="current-password"></label>
-<label class="tick"><input type="checkbox" data-show>Show password</label>
+<label for="login-password">Password</label>
+<span class="secret"><input id="login-password" type="password" required autocomplete="current-password"><button type="button" class="peek" aria-pressed="false" aria-label="Show password">Show</button></span>
 <button class="maroon">Log in</button>
 <p class="error" role="alert"></p>
 <p>New here? <a href="#create">Create a society</a></p>
@@ -17,9 +17,12 @@
 <form id="create" hidden>
 <h1>Set up your society</h1>
 <label>Society name, such as Green Park Society <input id="new-site" required maxlength="60" autocomplete="off"></label>
-<label>Password, at least 8 characters <input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label>
-<label>Same password again <input id="new-again" type="password" required autocomplete="new-password"></label>
-<label class="tick"><input type="checkbox" data-show>Show password</label>
+<label for="new-password">Password</label>
+<span class="secret"><input id="new-password" type="password" required minlength="8" autocomplete="new-password" aria-describedby="long"><button type="button" class="peek" aria-pressed="false" aria-label="Show password">Show</button></span>
+<p class="tip" id="long">Use at least 8 characters</p>
+<label for="new-again">Confirm password</label>
+<span class="secret"><input id="new-again" type="password" required autocomplete="new-password" aria-describedby="same"><button type="button" class="peek" aria-pressed="false" aria-label="Show password">Show</button></span>
+<p class="tip" id="same" aria-live="polite">Type it once more</p>
 <button class="maroon">Create society</button>
 <p class="error" role="alert"></p>
 <p>Already have one? <a href="#login">Log in</a></p>
@@ -32,17 +35,31 @@
 "use strict";
 async function enter(e, path, body) {
   e.preventDefault();
-  const form = e.target, button = form.querySelector("button"), error = form.querySelector(".error");
+  const form = e.target, button = form.querySelector(".maroon"), error = form.querySelector(".error");
   error.textContent = ""; button.disabled = true;
+  form.querySelectorAll(".peek").forEach((b) => peek(b, false));  // never leave it showing
   try { session(await ask("POST", path, "", body)); location.href = "site.html"; }
   catch (err) { error.textContent = err.message; button.disabled = false; }
 }
 $("login").onsubmit = (e) => enter(e, "/login", { site: $("login-site").value, password: $("login-password").value });
-document.querySelectorAll("[data-show]").forEach((tick) => {
-  tick.onchange = () => tick.form.querySelectorAll("[id*=password], #new-again").forEach((i) => { i.type = tick.checked ? "text" : "password"; });
-});
-$("new-password").oninput = $("new-again").oninput = () => $("new-again").setCustomValidity($("new-again").value === $("new-password").value ? "" : "The two passwords don’t match.");
-$("create").onsubmit = (e) => enter(e, "/sites", { name: $("new-site").value, password: $("new-password").value });
+function peek(button, shown) {
+  button.previousElementSibling.type = shown ? "text" : "password";
+  button.textContent = shown ? "Hide" : "Show"; button.ariaPressed = shown;
+}
+document.querySelectorAll(".peek").forEach((b) => { b.onclick = () => { peek(b, b.textContent === "Show"); b.previousElementSibling.focus(); }; });
+function tips() {  // says what is still missing while you type
+  const first = $("new-password").value, again = $("new-again").value;
+  const tip = (id, state, text) => { $(id).className = `tip ${state}`; if ($(id).textContent !== text) $(id).textContent = text; };
+  const left = 8 - first.length;
+  tip("long", first && left <= 0 ? "good" : "", !first ? "Use at least 8 characters" : left > 0 ? `${left} more character${left > 1 ? "s" : ""} needed` : "✓ Long enough");
+  const typing = again && first.startsWith(again) && again !== first;  // right so far: not a mistake yet
+  tip("same", !again || typing ? "" : again === first ? "good" : "wrong", !again || typing ? "Type it once more" : again === first ? "✓ Passwords match" : "This doesn’t match the password above");
+}
+$("new-password").oninput = $("new-again").oninput = tips;
+$("create").onsubmit = (e) => {
+  if ($("new-password").value === $("new-again").value) return enter(e, "/sites", { name: $("new-site").value, password: $("new-password").value });
+  e.preventDefault(); $("same").className = "tip wrong"; $("same").textContent = "This doesn’t match the password above"; $("new-again").focus();
+};
 (window.onhashchange = () => {
   const making = location.hash === "#create";
   $("create").hidden = !making; $("login").hidden = making;
